@@ -134,9 +134,9 @@ export function MonthPlanner({ base, done, missed, home, storeKey }: Props) {
       </li>
     );
   };
-  const group = (title: string, total: number, children: React.ReactNode, tools?: React.ReactNode) => (
+  const group = (title: string, total: number, children: React.ReactNode, tools?: React.ReactNode, note?: string) => (
     <section className="stack-sm" aria-label={title}>
-      <div className="plan__head"><h2>{title}</h2><p className="row__value">{money(total)}</p></div>
+      <div className="plan__head"><h2>{title}</h2><p className="row__value">{money(total)}{note && <span className="label"> {note}</span>}</p></div>
       {children}
       {tools}
     </section>
@@ -197,11 +197,11 @@ export function MonthPlanner({ base, done, missed, home, storeKey }: Props) {
 
       {group("Money in", r.income, incoming.length + doneHere.filter((d) => d.kind === "income").length === 0 ? <p className="label">Nothing is expected in this stretch.</p> : (
         <ul className="well rows">{doneHere.filter((d) => d.kind === "income").map(doneRow)}{incoming.map(eventRow)}</ul>
-      ))}
+      ), undefined, doneHere.some((d) => d.kind === "income") ? "still to come" : undefined)}
 
       {group("Bills and EMIs", r.bills, outgoing.length + doneHere.filter((d) => d.kind === "expense").length === 0 ? <p className="label">No bills fall in this stretch.</p> : (
         <ul className="well rows">{doneHere.filter((d) => d.kind === "expense").map(doneRow)}{outgoing.map(eventRow)}</ul>
-      ))}
+      ), undefined, doneHere.some((d) => d.kind === "expense") ? "still to come" : undefined)}
       {at === 0 && done.length > 0 && <p className="label">Ticked ones are already in your balance, so they are not counted again.</p>}
 
       {group("Day-to-day spending", r.everyday, (
