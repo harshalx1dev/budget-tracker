@@ -24,13 +24,15 @@ export function tool<Shape extends z.ZodRawShape>(server: McpServer, auth: McpAu
       title: def.title,
       description: def.description,
       inputSchema: def.input,
-      // Write tools only ever add; nothing here edits or deletes.
-      annotations: { readOnlyHint: def.scope === "read", destructiveHint: false, openWorldHint: false },
+      // "write" tools only add; "edit" tools change or remove what is there, so clients are told to ask first.
+      annotations: { readOnlyHint: def.scope === "read", destructiveHint: def.scope === "edit", openWorldHint: false },
     },
     (async (args: unknown): Promise<ToolResult> => {
       if (!hasScope(auth.scopes, def.scope)) {
         await logCall(auth.tokenId, def.name, false);
-        return fail("This token is read-only. Create a token with write access in the app's settings to add data.");
+        return fail(def.scope === "edit"
+          ? "This token cannot edit or delete. The user can allow that for this token in the app, under Settings, Connect an agent."
+          : "This token is read-only. The user can allow adding for this token in the app, under Settings, Connect an agent.");
       }
       try {
         const out = await run(args as z.infer<z.ZodObject<Shape>>, auth);

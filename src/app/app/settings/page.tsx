@@ -10,7 +10,7 @@ import { AiKeyForm } from "@/components/ai-bits";
 import { RemindersCard } from "@/components/reminders-card";
 import { McpTokenCard } from "@/components/mcp-token-card";
 import { listTokens } from "@/server/mcp/tokens";
-import { tokenState } from "@/lib/mcp-token";
+import { accessOf, tokenState } from "@/lib/mcp-token";
 import { hasKey, usageToday } from "@/server/ai/gateway";
 import { requireWorkspace } from "@/server/session";
 
@@ -47,7 +47,7 @@ async function SettingsLoader() {
       </section>
       <section className="well stack-sm" style={{ padding: "var(--space-lg)" }}>
         <SectionHead icon={Plug}>Connect an agent</SectionHead>
-        <McpTokenCard endpoint={endpoint} tokens={tokens.map((t) => ({ id: t.id, name: t.name, prefix: t.prefix, write: t.scopes.includes("write"), state: tokenState(t), expiresAt: t.expiresAt?.toISOString() ?? null, lastUsedAt: t.lastUsedAt?.toISOString() ?? null }))} />
+        <McpTokenCard endpoint={endpoint} tokens={tokens.map((t) => ({ id: t.id, name: t.name, prefix: t.prefix, access: accessOf(t.scopes), state: tokenState(t), expiresAt: t.expiresAt?.toISOString() ?? null, lastUsedAt: t.lastUsedAt?.toISOString() ?? null }))} />
       </section>
       <section className="well stack-sm" style={{ padding: "var(--space-lg)" }}>
         <SectionHead icon={BellRing}>Bill reminders</SectionHead>

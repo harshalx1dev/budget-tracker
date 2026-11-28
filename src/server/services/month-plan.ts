@@ -36,7 +36,7 @@ export async function planBaseline(workspaceId: string, home: string) {
   // Only money that can actually be paid out: cards with dates are paid on their due dates instead.
   const dated: PlanCard[] = cards.filter((c) => c.bill && c.currency === home).map((c) => ({ id: c.id, name: c.name, statementDay: c.statementDay!, dueDay: c.dueDay! }));
   const datedIds = new Set(dated.map((c) => c.id));
-  const startMinor = accounts.filter((a) => a.currency === home && !isAssetType(a.type) && !datedIds.has(a.id)).reduce((s, a) => s + a.balanceMinor, 0);
+  const startMinor = accounts.filter((a) => a.currency === home && !isAssetType(a.type) && (!datedIds.has(a.id) || a.balanceMinor > 0)).reduce((s, a) => s + a.balanceMinor, 0);
 
   const events: PlanEvent[] = [];
   for (const e of expected) {
