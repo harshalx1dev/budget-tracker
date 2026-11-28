@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const TABS = [
+  { href: "/app/plan/month", label: "Month planner" },
   { href: "/app/plan/budgets", label: "Budgets" },
   { href: "/app/plan/commitments", label: "Bills & EMIs" },
   { href: "/app/plan/goals", label: "Goals & savings", also: "/app/plan/savings" },
