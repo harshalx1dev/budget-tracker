@@ -1,17 +1,22 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
-import { Plus, RotateCcw, ShoppingBag, X } from "lucide-react";
+import { Plus, RotateCcw, X } from "lucide-react";
 import { MarkPaidButton } from "./commit-forms";
 import { EditDialog, useCloseWhenSaved } from "./edit-dialog";
 import { Field } from "./field";
+import { WishFilters } from "./wish-controls";
 import { applyScenario, readScenario, type Baseline, type PlanEvent, type Purchase, type Scenario } from "@/lib/scenario";
 import { exponent, formatMinor, toMinor } from "@/lib/money";
 import { formatDay, shiftDays } from "@/lib/dates";
+import { readView, viewWishes, type ViewItem } from "@/lib/wish-view";
 
 type Done = { key: string; name: string; date: string; kind: "income" | "expense"; amountMinor: number };
 type Missed = { key: string; name: string; date: string; amountMinor: number; type: "rule" | "loan"; sourceId: string };
-type Props = { base: Baseline; done: Done[]; missed: Missed[]; home: string; storeKey: string };
+/** What the want-to-buy list knows about an item, in the order its buying plan takes them. */
+export type Wish = ViewItem & { id: string };
+type Props = { base: Baseline; done: Done[]; missed: Missed[]; wishes: Wish[]; home: string; storeKey: string };
 
 // What-ifs are kept on this device. `kept` stands in when storage is unavailable (a private window).
 const EVENT = "budggyy-plan";
@@ -43,32 +48,61 @@ function Amount({ value, home, label, changed, onChange }: { value: number; home
   );
 }
 
-function BuyForm({ base, cycle, scenario, home, onAdd }: { base: Baseline; cycle: number; scenario: Scenario; home: string; onAdd: (id: string, p: Purchase) => void }) {
-  const [state, setState] = useState<{ ok?: boolean }>({});
-  useCloseWhenSaved(state);
-  const open = base.items.filter((i) => scenario.buy[i.id]?.cycle !== cycle);
-  const [id, setId] = useState(open[0]?.id ?? "");
-  const item = base.items.find((i) => i.id === id);
-  if (!item) return <p className="label tx-form">Everything on your want-to-buy list is already in this stretch.</p>;
+/** Everything on the want-to-buy list. Switching one on tries buying it in the stretch being looked at. */
+function BuyList({ base, wishes, cycle, scenario, home, onChange }: { base: Baseline; wishes: Wish[]; cycle: number; scenario: Scenario; home: string; onChange: (buy: Scenario["buy"]) => void }) {
+  const [view, setView] = useState(() => readView({}));
+  const money = (v: number) => formatMinor(v, home, { whole: true });
+  const thisMonth = base.today.slice(0, 7);
+  const shown = viewWishes([...wishes], view, thisMonth);
+  const span = (i: number) => `${i === 0 ? "now" : formatDay(base.cycles[i].start)} to ${formatDay(base.cycles[i].end)}`;
+  const when = (w: Wish) => !w.month ? "No date yet in your buying plan" : w.month === thisMonth ? "Your buying plan: now"
+    : `Your buying plan: ${new Date(`${w.month}-01T00:00:00Z`).toLocaleDateString("en-IN", { month: "short", year: "numeric", timeZone: "UTC" })}`;
+  if (!wishes.length) return <p className="label">Your want-to-buy list is empty. <Link href="/app/plan/wishlist" className="link">Add something</Link>.</p>;
   return (
-    <form className="tx-form" action={(f) => {
-      onAdd(id, { cycle, count: Number(f.get("count") ?? 1) || 1, how: f.get("how") === "emi" ? "emi" : "full", cardId: String(f.get("card") ?? "") });
-      setState({ ok: true });
-    }}>
-      <Field label="What">
-        <select className="input" value={id} onChange={(e) => setId(e.target.value)}>
-          {open.map((i) => <option key={i.id} value={i.id}>{i.title}, {formatMinor(i.priceMinor, home, { whole: true })}{scenario.buy[i.id] ? " (moves here)" : ""}</option>)}
-        </select>
-      </Field>
-      {item.left > 1 && <Field label={`How many (${item.left} wanted)`}><input key={id} className="input" name="count" type="number" min={1} max={item.left} defaultValue={item.left} /></Field>}
-      {item.emi && <Field label="Payment"><select key={id} className="input" name="how" defaultValue="full"><option value="full">All at once</option><option value="emi">EMI, {item.emi.tenure} months</option></select></Field>}
-      {base.cards.length > 0 && (
-        <Field label="Paid with" hint="On a card, the money leaves your bank when that card bill is due.">
-          <select className="input" name="card" defaultValue=""><option value="">Bank or cash</option>{base.cards.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-        </Field>
+    <>
+      <WishFilters view={view} onChange={setView} />
+      {shown.length === 0 ? <p className="label">Nothing matches these filters.</p> : (
+        <ul className="well rows">
+          {shown.map((w) => {
+            const item = base.items.find((i) => i.id === w.id);
+            if (!item) return null;
+            const p = scenario.buy[w.id];
+            const on = p?.cycle === cycle;
+            const set = (next: Partial<Purchase>) => onChange({ ...scenario.buy, [w.id]: { cycle, how: "full", cardId: "", count: item.left, ...(on ? p : {}), ...next } });
+            const off = () => onChange(Object.fromEntries(Object.entries(scenario.buy).filter(([k]) => k !== w.id)));
+            const count = on ? p.count : item.left;
+            return (
+              <li key={w.id} className="plan__row">
+                <label className="switch" title={on ? "In this stretch" : "Try buying it in this stretch"}>
+                  <input type="checkbox" checked={on} aria-label={`Buy ${w.title} in this stretch`} onChange={() => (on ? off() : set({}))} />
+                </label>
+                <span className="plan__what">
+                  <span>{w.title}</span>
+                  <span className="label">{p && !on ? `In your plan for ${span(p.cycle)}. Switch on to move it here.` : when(w)}{item.left > 1 ? `, ${item.left} at ${money(item.priceMinor)} each` : ""}</span>
+                </span>
+                <span className="plan__act" />
+                <span className="plan__sum">{money(item.priceMinor * count)}</span>
+                {on && (item.left > 1 || item.emi || base.cards.length > 0) && (
+                  <div className="plan__opts">
+                    {item.left > 1 && (
+                      <Field label="How many"><input className="input" type="number" min={1} max={item.left} value={count} onChange={(e) => set({ count: Math.min(item.left, Math.max(1, Math.round(Number(e.target.value)) || 1)) })} /></Field>
+                    )}
+                    {item.emi && (
+                      <Field label="Payment"><select className="input" value={p.how} onChange={(e) => set({ how: e.target.value === "emi" ? "emi" : "full" })}><option value="full">All at once</option><option value="emi">EMI, {item.emi.tenure} months</option></select></Field>
+                    )}
+                    {base.cards.length > 0 && (
+                      <Field label="Paid with" hint="On a card, the money leaves your bank when that card bill is due.">
+                        <select className="input" value={p.cardId} onChange={(e) => set({ cardId: e.target.value })}><option value="">Bank or cash</option>{base.cards.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+                      </Field>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       )}
-      <button type="submit" className="btn btn--primary">Add to plan</button>
-    </form>
+    </>
   );
 }
 
@@ -95,7 +129,7 @@ function LineForm({ cycle, home, onAdd }: { cycle: number; home: string; onAdd: 
 }
 
 /** This stretch and the next three, with what-ifs laid over them. Only "Mark paid" changes your records. */
-export function MonthPlanner({ base, done, missed, home, storeKey }: Props) {
+export function MonthPlanner({ base, done, missed, wishes, home, storeKey }: Props) {
   const raw = useSyncExternalStore(subscribe, () => read(storeKey), () => "");
   const s = useMemo(() => readScenario(raw || null, base), [raw, base]);
   const results = useMemo(() => applyScenario(base, s), [base, s]);
@@ -216,7 +250,7 @@ export function MonthPlanner({ base, done, missed, home, storeKey }: Props) {
         </ul>
       ))}
 
-      {group("What if", whatIfTotal, whatIfs.length === 0 ? <p className="label">Try buying something from your list, or add a one-off, to see what would be left.</p> : (
+      {group("What if", whatIfTotal, whatIfs.length === 0 ? <p className="label">Switch on something from your list below, or add a one-off, to see what would be left.</p> : (
         <ul className="well rows">
           {whatIfs.map((w) => (
             <li key={w.key} className="plan__row">
@@ -229,16 +263,16 @@ export function MonthPlanner({ base, done, missed, home, storeKey }: Props) {
         </ul>
       ), (
         <div className="head-actions">
-          {base.items.length > 0 && (
-            <EditDialog label="Try buying something" trigger={<><ShoppingBag size={14} aria-hidden /> Try buying something</>}>
-              <BuyForm base={base} cycle={at} scenario={s} home={home} onAdd={(id, p) => save({ ...s, buy: { ...s.buy, [id]: p } })} />
-            </EditDialog>
-          )}
           <EditDialog label="Add a one-off" trigger={<><Plus size={14} aria-hidden /> Add a one-off</>}>
             <LineForm cycle={at} home={home} onAdd={(l) => save({ ...s, lines: [...s.lines, l] })} />
           </EditDialog>
         </div>
       ))}
+
+      <section className="stack-sm" aria-label="Want to buy">
+        <h2>Want to buy</h2>
+        <BuyList base={base} wishes={wishes} cycle={at} scenario={s} home={home} onChange={(buy) => save({ ...s, buy })} />
+      </section>
 
       <p className="label">Changes here are saved on this device only and do not touch your records. Mark paid and Mark received do.</p>
     </div>
