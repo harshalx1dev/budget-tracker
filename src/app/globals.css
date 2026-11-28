@@ -652,3 +652,7 @@ nav.seg .seg__opt { text-transform: none; }
   .plan__row > .plan__act { grid-row: 2; grid-column: 2 / -1; }
   .plan__act:empty { display: none; }
 }
+.plan__opts { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: var(--space-md); }
+.plan__opts .field { min-width: 11rem; }
+@media (max-width: 40rem) { .plan__opts { display: grid; grid-template-columns: minmax(0, 1fr); } }
+
