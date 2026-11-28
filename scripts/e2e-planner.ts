@@ -2,7 +2,10 @@
 // Run: npm run check:planner. It deletes data, so it only touches the dedicated test account's workspace.
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/server/db";
-import { createLoan, createRule } from "@/server/services/commitments";
+import { createLoan, createRule, listExpected, markPaid } from "@/server/services/commitments";
+import { planBaseline } from "@/server/services/month-plan";
+import { applyScenario, EMPTY, everydayFor } from "@/lib/scenario";
+import { monthEnd } from "@/lib/planner";
 import { addContribution, addGoal, budgetStatus, forecast, listGoals, safeToSpend, setBudget, setBuffer } from "@/server/services/planner";
 import { occurrences } from "@/lib/recurrence";
 import { shiftDays, todayISO } from "@/lib/dates";
@@ -55,6 +58,23 @@ async function main() {
   ok(f.rows.slice(1).every((r) => r.income === 5489700), "salary lands every future month");
   ok(f.rows.some((r) => r.committed >= 1115600), "the EMI shows up as committed spending");
   ok(f.rows[1].variable >= 500000 && f.incomeKnown && f.hasBudgets, "budget limit drives everyday spending (headroom after any committed food)");
+  // the month planner agrees with the six-month forecast: from its last figure, adding what falls in the rest of that month
+  const { base } = await planBaseline(ws, "INR");
+  const result = applyScenario(base, EMPTY);
+  ok(base.byPayday && base.cycles.length === 4 && base.startMinor === expectedBalance, "planner runs payday to payday from today's balance");
+  const end = base.cycles[3].end, month = end.slice(0, 7);
+  const row = f.rows.find((r) => r.month === month)!;
+  const after = (await listExpected(ws, shiftDays(end, 1), monthEnd(month))).reduce((t, e) => t + (e.kind === "income" ? e.amountMinor : -e.amountMinor), 0);
+  const days = Number(monthEnd(month).slice(8));
+  const rest = end < monthEnd(month) ? everydayFor({ start: shiftDays(end, 1), end: monthEnd(month) }, [{ month, amountMinor: row.variable, days }]) : 0;
+  const gap = row.end - (result[3].closing + after - rest);
+  ok(Math.abs(gap) <= 10, `planner and forecast agree at the end of ${month} (gap ${gap})`);
+
+  const payday = base.events.find((e) => e.name === "Salary")!;
+  await markPaid(ws, "rule", payday.sourceId, payday.dueOn);
+  const again = await planBaseline(ws, "INR");
+  ok(!again.base.events.some((e) => e.key === payday.key) && again.done.some((d) => d.key === payday.key), "a salary marked received shows as done");
+  ok(again.base.startMinor === base.startMinor + payday.amountMinor, "and is counted once, in the balance");
   console.log("cash account untouched:", cash.id.length > 0);
 }
 

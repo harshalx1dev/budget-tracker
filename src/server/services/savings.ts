@@ -123,7 +123,7 @@ export const archiveDeposit = (workspaceId: string, id: string) => db.update(fix
 
 /** Maturities still to come, for the forecast: money returning to the payout account on its date. */
 export async function upcomingMaturities(workspaceId: string, from: string, to: string) {
-  return db.select({ name: fixedDeposits.name, maturityOn: fixedDeposits.maturityOn, maturityMinor: fixedDeposits.maturityMinor })
+  return db.select({ id: fixedDeposits.id, name: fixedDeposits.name, maturityOn: fixedDeposits.maturityOn, maturityMinor: fixedDeposits.maturityMinor })
     .from(fixedDeposits).where(and(eq(fixedDeposits.workspaceId, workspaceId), isNull(fixedDeposits.archivedAt), gte(fixedDeposits.maturityOn, from), lte(fixedDeposits.maturityOn, to)));
 }
 

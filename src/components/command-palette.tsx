@@ -10,7 +10,7 @@ type Cmd = { id: string; label: string; hint?: string; run: () => void };
 
 const PAGES: [string, string][] = [
   ["overview", "/app"], ["transactions", "/app/transactions"], ["to sort", "/app/inbox"], ["accounts", "/app/accounts"], ["settings", "/app/settings"],
-  ["budgets", "/app/plan/budgets"], ["goals", "/app/plan/goals"], ["want to buy", "/app/plan/wishlist"], ["savings", "/app/plan/savings"],
+  ["month planner", "/app/plan/month"], ["budgets", "/app/plan/budgets"], ["goals", "/app/plan/goals"], ["want to buy", "/app/plan/wishlist"], ["savings", "/app/plan/savings"],
   ["bills and EMIs", "/app/plan/commitments"], ["income and salary", "/app/accounts#income"], ["trends", "/app/plan/reports"], ["import a statement", "/app/import"], ["categories and rules", "/app/categories"],
 ];
 
