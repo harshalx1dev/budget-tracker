@@ -4,7 +4,11 @@ import { createHash, randomBytes } from "node:crypto";
  * Personal access tokens for the MCP endpoint. Pure rules, no database: format, hashing, reading a bearer header,
  * scopes and expiry. Only the SHA-256 hash is stored; the token is 256 random bits, so a fast hash is enough.
  */
-export type McpScope = "read" | "write";
+export type McpScope = "read" | "write" | "edit";
+/** What a token may do: look only; also add entries; or also change and delete them. */
+export type McpAccess = McpScope;
+export const scopesFor = (access: McpAccess): McpScope[] => (access === "edit" ? ["read", "write", "edit"] : access === "write" ? ["read", "write"] : ["read"]);
+export const accessOf = (scopes: string[]): McpAccess => (scopes.includes("edit") ? "edit" : scopes.includes("write") ? "write" : "read");
 
 export const TOKEN_PREFIX = "bgt_";
 const TOKEN_RE = /^bgt_[A-Za-z0-9_-]{43}$/;

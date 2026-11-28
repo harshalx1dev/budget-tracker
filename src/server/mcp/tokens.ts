@@ -2,7 +2,7 @@ import "server-only";
 import { and, count, desc, eq, gte, isNull, lt } from "drizzle-orm";
 import { db, schema } from "@/server/db";
 import { workspaceForUser, type WorkspaceRef } from "@/server/services/workspace";
-import { MAX_ACTIVE_TOKENS, RATE_LIMIT_PER_MINUTE, expiryDate, generateToken, hashToken, parseBearer, tokenState } from "@/lib/mcp-token";
+import { MAX_ACTIVE_TOKENS, RATE_LIMIT_PER_MINUTE, expiryDate, generateToken, hashToken, parseBearer, tokenState, scopesFor, type McpAccess } from "@/lib/mcp-token";
 
 const { mcpCalls, mcpTokens, user } = schema;
 
@@ -45,13 +45,17 @@ export const listTokens = (userId: string): Promise<PublicToken[]> =>
     .from(mcpTokens).where(eq(mcpTokens.userId, userId)).orderBy(desc(mcpTokens.createdAt));
 
 /** The plaintext token is returned once, here, and never stored. */
-export async function createToken(userId: string, name: string, write: boolean, expiresInDays: number) {
+export async function createToken(userId: string, name: string, access: McpAccess, expiresInDays: number) {
   const active = (await listTokens(userId)).filter((t) => tokenState(t) === "active").length;
   if (active >= MAX_ACTIVE_TOKENS) throw new Error(`You can have ${MAX_ACTIVE_TOKENS} active tokens. Revoke one first.`);
   const { token, prefix, hash } = generateToken();
-  await db.insert(mcpTokens).values({ userId, name, prefix, tokenHash: hash, scopes: write ? ["read", "write"] : ["read"], expiresAt: expiryDate(expiresInDays) });
+  await db.insert(mcpTokens).values({ userId, name, prefix, tokenHash: hash, scopes: scopesFor(access), expiresAt: expiryDate(expiresInDays) });
   return token;
 }
 
 export const revokeToken = (userId: string, id: string) =>
   db.update(mcpTokens).set({ revokedAt: new Date() }).where(and(eq(mcpTokens.id, id), eq(mcpTokens.userId, userId), isNull(mcpTokens.revokedAt)));
+
+/** Changes what an active token may do. Only the signed-in owner can call this, from Settings; no MCP tool does. */
+export const setTokenAccess = (userId: string, id: string, access: McpAccess) =>
+  db.update(mcpTokens).set({ scopes: scopesFor(access) }).where(and(eq(mcpTokens.id, id), eq(mcpTokens.userId, userId), isNull(mcpTokens.revokedAt)));
