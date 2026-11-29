@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyScenario, cardPayDate, EMPTY, everydayFor, readScenario, type Baseline, type PlanEvent } from "./scenario";
+import { applyScenario, cardPayDate, EMPTY, everydayFor, marksToSave, readScenario, type Baseline, type PlanEvent } from "./scenario";
 
 const event = (key: string, date: string, kind: "income" | "expense", amountMinor: number): PlanEvent => ({ key, name: key, date, kind, amountMinor, type: "rule", sourceId: key, dueOn: date });
 const base: Baseline = {
@@ -51,4 +51,19 @@ test("planner: money set aside is flagged, and a stale save is cleaned", () => {
   assert.deepEqual([s.skip, s.buy], [["rent1"], {}]);
   assert.deepEqual(readScenario("{broken", base), EMPTY);
   assert.equal(everydayFor({ start: "2026-11-29", end: "2026-12-02" }, [{ month: "2026-11", amountMinor: 200, days: 2 }, { month: "2026-12", amountMinor: 3100, days: 31 }]), 400);
+});
+
+test("planner: ticking off is only a simulation until saved", () => {
+  const late = { ...event("old", "2026-11-20", "income", 7000) };
+  const b = { ...base, missed: [late] };
+  const plain = applyScenario(b, EMPTY);
+  // a planned payment is already counted, so ticking it changes no figure, even if it had been left out
+  const ticked = applyScenario(b, { ...EMPTY, paid: ["rent1"], skip: ["rent1"] });
+  assert.deepEqual(ticked.map((c) => c.closing), plain.map((c) => c.closing));
+  // late income counts only once marked
+  assert.equal(applyScenario(b, { ...EMPTY, paid: ["old"] })[0].closing, plain[0].closing + 7000);
+  const marks = marksToSave(b, { ...EMPTY, paid: ["old", "pay1"], amount: { pay1: 40000 } });
+  assert.deepEqual(marks.map((m) => [m.key, m.amountMinor]), [["old", 7000], ["pay1", 40000]]);
+  // ticks for things no longer in the plan (already recorded) are dropped
+  assert.deepEqual(readScenario(JSON.stringify({ paid: ["gone", "old", "rent1"] }), b).paid, ["old", "rent1"]);
 });

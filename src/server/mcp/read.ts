@@ -86,7 +86,7 @@ export function addReadTools(server: McpServer, auth: McpAuth) {
       extra: z.array(z.object({ name: z.string().max(60), amount: money, kind: z.enum(["income", "expense"]), stretch: z.number().int().min(0).max(3), everyStretchAfter: z.boolean().optional() })).max(30).optional(),
     },
   }, async (a) => {
-    const { base, done, missed } = await planBaseline(ws, home);
+    const { base, done } = await planBaseline(ws, home);
     const s: Scenario = { ...EMPTY, buy: {}, skip: a.leaveOut ?? [] };
     for (const b of a.buy ?? []) {
       const item = base.items.find((i) => i.id === b.itemId);
@@ -100,7 +100,7 @@ export function addReadTools(server: McpServer, auth: McpAuth) {
     return {
       salaryToSalary: base.byPayday,
       alreadyCountedInBalance: done.map((d) => ({ name: clip(d.name, 80), date: d.date, kind: d.kind, amount: toMajor(d.amountMinor) })),
-      incomeNotReceived: missed.map((m) => ({ name: clip(m.name, 80), expected: m.date, amount: toMajor(m.amountMinor) })),
+      incomeNotReceived: (base.missed ?? []).map((m) => ({ name: clip(m.name, 80), expected: m.date, amount: toMajor(m.amountMinor) })),
       stretches: applyScenario(base, s).map((r, i) => ({
         stretch: i, from: base.cycles[i].start, to: base.cycles[i].end, startsWith: toMajor(r.opening), comesIn: toMajor(r.income), billsAndEmis: toMajor(r.bills), dayToDay: toMajor(r.everyday),
         planned: base.events.filter((e) => e.date >= base.cycles[i].start && e.date <= base.cycles[i].end).map((e) => ({ key: e.key, name: clip(e.name, 80), date: e.date, kind: e.kind, amount: toMajor(e.amountMinor), leftOut: s.skip.includes(e.key) })),

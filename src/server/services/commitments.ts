@@ -255,8 +255,8 @@ export async function autoMatch(workspaceId: string) {
   return pairs.size;
 }
 
-/** Record an expected payment as paid now: creates the transaction on its due date and links it. */
-export async function markPaid(workspaceId: string, sourceKind: "loan" | "rule", sourceId: string, dueOn: string) {
+/** Record an expected payment as paid now: creates the transaction and links it. `amountMinor` replaces the planned figure. */
+export async function markPaid(workspaceId: string, sourceKind: "loan" | "rule", sourceId: string, dueOn: string, amountMinor?: number) {
   const item = (await listExpected(workspaceId, dueOn, dueOn)).find((e) => e.sourceKind === sourceKind && e.sourceId === sourceId);
   if (!item) throw new Error("That payment is not in the plan");
   if (item.status === "paid") throw new Error("That payment is already recorded");
@@ -266,16 +266,17 @@ export async function markPaid(workspaceId: string, sourceKind: "loan" | "rule",
   const [ws] = await db.select({ home: schema.workspaces.homeCurrency }).from(schema.workspaces).where(eq(schema.workspaces.id, workspaceId));
   if (acct.currency !== ws.home) throw new Error("Pick a home-currency account for this commitment");
   const transferId = item.transferToAccountId ? crypto.randomUUID() : null;
+  const amount = amountMinor ?? item.amountMinor;
   // Paid early, the money moved today; paid late, it is booked on the day it was due.
   const today = todayISO();
   const occurredOn = item.dueOn > today ? today : item.dueOn;
   await db.transaction(async (tx) => {
     const [t] = await tx.insert(transactions).values({
-      workspaceId, accountId: acct.id, categoryId: transferId ? null : item.categoryId, kind: item.kind, amountMinor: item.amountMinor, currency: acct.currency,
+      workspaceId, accountId: acct.id, categoryId: transferId ? null : item.categoryId, kind: item.kind, amountMinor: amount, currency: acct.currency,
       payee: item.name, occurredOn, source: "manual", status: "confirmed", transferId,
     }).returning({ id: transactions.id });
     if (transferId && item.transferToAccountId) {
-      await tx.insert(transactions).values({ workspaceId, accountId: item.transferToAccountId, kind: "income", amountMinor: item.amountMinor, currency: acct.currency, payee: item.name, occurredOn, source: "manual", status: "confirmed", transferId });
+      await tx.insert(transactions).values({ workspaceId, accountId: item.transferToAccountId, kind: "income", amountMinor: amount, currency: acct.currency, payee: item.name, occurredOn, source: "manual", status: "confirmed", transferId });
     }
     await tx.insert(expectedMatches).values({ workspaceId, sourceKind, sourceId, dueOn, transactionId: t.id });
   });

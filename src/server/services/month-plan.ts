@@ -77,12 +77,12 @@ export async function planBaseline(workspaceId: string, home: string) {
     return { id: i.id, title: i.title, priceMinor: i.priceMinor, left: i.quantity - i.boughtCount, emi: t ? { downMinor: t.downMinor, tenure: t.tenure, ratePct: t.ratePct } : null };
   });
 
-  const base: Baseline = { today, byPayday, startMinor, cycles, events, everyday, held, items, cards: dated };
   // What has already happened since the last payday: counted in the balance, so shown but never subtracted again.
   const done = expected.filter((e) => e.status === "paid" && e.dueOn >= sts.monthly.cycleStart && e.dueOn <= cycles[0].end)
     .map((e) => ({ key: e.key, name: e.name, date: e.dueOn, kind: e.kind, amountMinor: e.actualMinor ?? e.amountMinor }));
   // Income whose day has passed without being received is not counted on, but can still be marked.
-  const missed = expected.filter((e) => e.status !== "paid" && e.kind === "income" && e.dueOn < today)
-    .map((e) => ({ key: e.key, name: e.name, date: e.dueOn, amountMinor: e.amountMinor, type: e.sourceKind, sourceId: e.sourceId }));
-  return { base, done, missed };
+  const missed: PlanEvent[] = expected.filter((e) => e.status !== "paid" && e.kind === "income" && e.dueOn < today)
+    .map((e) => ({ key: e.key, name: e.name, date: e.dueOn, kind: e.kind, amountMinor: e.amountMinor, type: e.sourceKind, sourceId: e.sourceId, dueOn: e.dueOn }));
+  const base: Baseline = { today, byPayday, startMinor, cycles, events, everyday, held, items, cards: dated, missed };
+  return { base, done };
 }

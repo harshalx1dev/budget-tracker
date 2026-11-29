@@ -5,7 +5,7 @@ import { pmt } from "./schedule";
 /**
  * The month planner's arithmetic. A "cycle" runs from one payday to the day before the next (the first starts
  * today), so what is left at the end of a cycle is what remains just before salary. Nothing here writes data: a
- * scenario is a set of what-ifs laid over what is really planned.
+ * scenario is a set of what-ifs laid over what is really planned, plus the payments ticked off but not yet saved.
  */
 export type Cycle = { start: string; end: string };
 export type PlanEvent = {
@@ -19,13 +19,15 @@ export type PlanCard = { id: string; name: string; statementDay: number; dueDay:
 export type Baseline = {
   today: string; byPayday: boolean; startMinor: number; cycles: Cycle[]; events: PlanEvent[]; everyday: number[]; held: number[];
   items: PlanItem[]; cards: PlanCard[];
+  /** income whose day passed without arriving: not counted unless it is marked received */
+  missed?: PlanEvent[];
 };
 
 export type Purchase = { cycle: number; how: "full" | "emi"; cardId: string; count: number };
 export type ExtraLine = { id: string; name: string; amountMinor: number; kind: "income" | "expense"; cycle: number; repeat: boolean };
-export type Scenario = { buy: Record<string, Purchase>; skip: string[]; amount: Record<string, number>; everyday: Record<string, number>; lines: ExtraLine[] };
+export type Scenario = { buy: Record<string, Purchase>; skip: string[]; amount: Record<string, number>; everyday: Record<string, number>; lines: ExtraLine[]; paid: string[] };
 
-export const EMPTY: Scenario = { buy: {}, skip: [], amount: {}, everyday: {}, lines: [] };
+export const EMPTY: Scenario = { buy: {}, skip: [], amount: {}, everyday: {}, lines: [], paid: [] };
 
 export type Line = { key: string; name: string; amountMinor: number; note?: string };
 export type CycleResult = {
@@ -78,8 +80,11 @@ export function applyScenario(base: Baseline, s: Scenario): CycleResult[] {
   let opening = base.startMinor;
   return base.cycles.map((_, i) => {
     let income = 0, bills = 0;
-    for (const e of base.events) {
-      if (cycleOf(base.cycles, e.date) !== i || s.skip.includes(e.key)) continue;
+    // late income that has been marked as received is in hand now, so it counts in the first stretch
+    const arrived = i === 0 ? (base.missed ?? []).filter((e) => s.paid.includes(e.key)) : [];
+    for (const e of [...base.events.filter((e) => cycleOf(base.cycles, e.date) === i), ...arrived]) {
+      // something marked as paid has happened, so it cannot also be left out
+      if (s.skip.includes(e.key) && !s.paid.includes(e.key)) continue;
       const amount = s.amount[e.key] ?? e.amountMinor;
       if (e.kind === "income") income += amount; else bills += amount;
     }
@@ -94,18 +99,27 @@ export function applyScenario(base: Baseline, s: Scenario): CycleResult[] {
   });
 }
 
+/** What Save would record: every planned bill or income ticked off in the planner, at the amount shown there. */
+export function marksToSave(base: Baseline, s: Scenario) {
+  return [...(base.missed ?? []), ...base.events].flatMap((e) => (s.paid.includes(e.key) && (e.type === "rule" || e.type === "loan")
+    ? [{ key: e.key, name: e.name, kind: e.kind, sourceKind: e.type, sourceId: e.sourceId, dueOn: e.dueOn, amountMinor: s.amount[e.key] ?? e.amountMinor }] : []));
+}
+
 /** Reads a saved scenario, dropping anything that no longer points at something real. */
 export function readScenario(raw: string | null, base: Baseline): Scenario {
   let s: Partial<Scenario> = {};
   try { s = JSON.parse(raw ?? "{}") as Partial<Scenario>; } catch { /* a damaged save starts over */ }
   const keys = new Set(base.events.map((e) => e.key));
+  const markable = new Set([...(base.missed ?? []), ...base.events].map((e) => e.key));
   const ids = new Set(base.items.map((i) => i.id));
   return {
     buy: Object.fromEntries(Object.entries(s.buy ?? {}).filter(([id]) => ids.has(id))),
     skip: (s.skip ?? []).filter((k) => keys.has(k)),
-    amount: Object.fromEntries(Object.entries(s.amount ?? {}).filter(([k]) => keys.has(k))),
+    amount: Object.fromEntries(Object.entries(s.amount ?? {}).filter(([k]) => markable.has(k))),
     everyday: s.everyday ?? {},
     lines: s.lines ?? [],
+    // once a payment is recorded it leaves the plan, and its tick goes with it
+    paid: (s.paid ?? []).filter((k) => markable.has(k)),
   };
 }
 
