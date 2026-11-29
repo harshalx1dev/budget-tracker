@@ -1,22 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useSyncExternalStore } from "react";
-import { Plus, RotateCcw, X } from "lucide-react";
-import { MarkPaidButton } from "./commit-forms";
+import { useMemo, useState, useSyncExternalStore, useTransition } from "react";
+import { Check, Plus, RotateCcw, Save, X } from "lucide-react";
+import { saveMarksAction } from "@/app/app/commit-actions";
 import { EditDialog, useCloseWhenSaved } from "./edit-dialog";
 import { Field } from "./field";
 import { WishFilters } from "./wish-controls";
-import { applyScenario, readScenario, type Baseline, type PlanEvent, type Purchase, type Scenario } from "@/lib/scenario";
+import { applyScenario, EMPTY, marksToSave, readScenario, type Baseline, type PlanEvent, type Purchase, type Scenario } from "@/lib/scenario";
 import { exponent, formatMinor, toMinor } from "@/lib/money";
 import { formatDay, shiftDays } from "@/lib/dates";
 import { readView, viewWishes, type ViewItem } from "@/lib/wish-view";
 
 type Done = { key: string; name: string; date: string; kind: "income" | "expense"; amountMinor: number };
-type Missed = { key: string; name: string; date: string; amountMinor: number; type: "rule" | "loan"; sourceId: string };
 /** What the want-to-buy list knows about an item, in the order its buying plan takes them. */
 export type Wish = ViewItem & { id: string };
-type Props = { base: Baseline; done: Done[]; missed: Missed[]; wishes: Wish[]; home: string; storeKey: string };
+type Props = { base: Baseline; done: Done[]; wishes: Wish[]; home: string; storeKey: string };
 
 // What-ifs are kept on this device. `kept` stands in when storage is unavailable (a private window).
 const EVENT = "budggyy-plan";
@@ -128,8 +127,18 @@ function LineForm({ cycle, home, onAdd }: { cycle: number; home: string; onAdd: 
   );
 }
 
-/** This stretch and the next three, with what-ifs laid over them. Only "Mark paid" changes your records. */
-export function MonthPlanner({ base, done, missed, wishes, home, storeKey }: Props) {
+/** Ticks a payment off inside the planner. Nothing is recorded until Save. */
+function Tick({ on, income, name, onToggle }: { on: boolean; income: boolean; name: string; onToggle: () => void }) {
+  const label = income ? "Mark received" : "Mark paid";
+  return (
+    <button type="button" className="pill pill--outline" aria-pressed={on} data-suggested={on || undefined} aria-label={`${label}: ${name}`} onClick={onToggle}>
+      <Check size={14} aria-hidden /> {on ? (income ? "Received" : "Paid") : label}
+    </button>
+  );
+}
+
+/** This stretch and the next three, as a simulation. Only "Save to records" changes your records. */
+export function MonthPlanner({ base, done, wishes, home, storeKey }: Props) {
   const raw = useSyncExternalStore(subscribe, () => read(storeKey), () => "");
   const s = useMemo(() => readScenario(raw || null, base), [raw, base]);
   const results = useMemo(() => applyScenario(base, s), [base, s]);
@@ -142,28 +151,44 @@ export function MonthPlanner({ base, done, missed, wishes, home, storeKey }: Pro
   const nextStart = shiftDays(cycle.end, 1);
   const before = base.byPayday ? `before salary on ${formatDay(nextStart)}` : `at the end of ${formatDay(cycle.end)}`;
   const inCycle = base.events.filter((e) => e.date >= cycle.start && e.date <= cycle.end);
-  const changed = Object.keys(s.buy).length + s.skip.length + Object.keys(s.amount).length + Object.keys(s.everyday).length + s.lines.length > 0;
+  const changed = Object.keys(s.buy).length + s.skip.length + Object.keys(s.amount).length + Object.keys(s.everyday).length + s.lines.length + s.paid.length > 0;
+  const marks = marksToSave(base, s);
+  const missed = base.missed ?? [];
+  const [saving, startSave] = useTransition();
+  const [saveError, setSaveError] = useState("");
+  const toggle = (key: string) => { setSaveError(""); save({ ...s, paid: s.paid.includes(key) ? s.paid.filter((k) => k !== key) : [...s.paid, key] }); };
+  const saveMarks = () => startSave(async () => {
+    setSaveError("");
+    try {
+      const r = await saveMarksAction(marks.map(({ key, sourceKind, sourceId, dueOn, amountMinor }) => ({ key, sourceKind, sourceId, dueOn, amountMinor })));
+      // read afresh: the screen may have been changed while this was saving
+      const now = readScenario(read(storeKey) || null, base);
+      save({ ...now, paid: now.paid.filter((k) => !r.saved.includes(k)), amount: Object.fromEntries(Object.entries(now.amount).filter(([k]) => !r.saved.includes(k))) });
+      setSaveError(r.error ?? "");
+    } catch { setSaveError("Could not save. Check your connection and try again."); }
+  });
   const soon = shiftDays(base.today, 7);
 
   const without = <T,>(o: Record<string, T>, k: string) => Object.fromEntries(Object.entries(o).filter(([key]) => key !== k));
   const setAmount = (e: PlanEvent, v: number | null) => save({ ...s, amount: v === null || v === e.amountMinor ? without(s.amount, e.key) : { ...s.amount, [e.key]: v } });
 
   const eventRow = (e: PlanEvent) => {
-    const off = s.skip.includes(e.key);
+    const ticked = s.paid.includes(e.key);
+    const off = s.skip.includes(e.key) && !ticked;
     const markable = (e.type === "rule" || e.type === "loan") && (at === 0 || e.dueOn <= soon);
     return (
       <li key={e.key} className="plan__row" data-off={off || undefined}>
         <label className="switch" title={off ? "Left out of the plan" : "Counted in the plan"}>
-          <input type="checkbox" checked={!off} aria-label={`Count ${e.name}`} onChange={() => save({ ...s, skip: off ? s.skip.filter((k) => k !== e.key) : [...s.skip, e.key] })} />
+          <input type="checkbox" checked={!off} disabled={ticked} aria-label={`Count ${e.name}`} onChange={() => save({ ...s, skip: off ? s.skip.filter((k) => k !== e.key) : [...s.skip, e.key] })} />
         </label>
         <span className="plan__what">
           <span>{e.name}</span>
           <span className="label">
             {e.late ? `Late, was due ${formatDay(e.dueOn)}` : e.chargedOn ? `On ${e.cardName} ${formatDay(e.chargedOn)}, paid ${formatDay(e.date)}` : formatDay(e.date)}
-            {off ? ", left out" : ""}
+            {off ? ", left out" : ""}{ticked ? `, marked ${e.kind === "income" ? "received" : "paid"}, not saved yet` : ""}
           </span>
         </span>
-        <span className="plan__act">{markable && <MarkPaidButton sourceKind={e.type as "rule" | "loan"} sourceId={e.sourceId} dueOn={e.dueOn} label={e.kind === "income" ? "Mark received" : "Mark paid"} />}</span>
+        <span className="plan__act">{(markable || ticked) && <Tick on={ticked} income={e.kind === "income"} name={e.name} onToggle={() => toggle(e.key)} />}</span>
         <Amount value={s.amount[e.key] ?? e.amountMinor} home={home} label={`Amount for ${e.name}`} changed={e.key in s.amount} onChange={(v) => setAmount(e, v)} />
       </li>
     );
@@ -210,8 +235,23 @@ export function MonthPlanner({ base, done, missed, wishes, home, storeKey }: Pro
           {r.state === "short" ? "Short" : "Left"} {before}. Starts with {money(r.opening)}, {money(r.income)} comes in, {money(r.bills + r.everyday + whatIfTotal)} goes out.
           {r.state === "aside" && ` That is below the ${money(r.aside)} you have set aside.`}
         </p>
-        {changed && <button type="button" className="pill pill--outline plan__reset" onClick={() => save({ buy: {}, skip: [], amount: {}, everyday: {}, lines: [] })}><RotateCcw size={14} aria-hidden /> Reset all changes</button>}
+        {changed && <button type="button" className="pill pill--outline plan__reset" onClick={() => { setSaveError(""); save(EMPTY); }}><RotateCcw size={14} aria-hidden /> Reset all changes</button>}
       </section>
+
+      {(marks.length > 0 || saveError) && (
+        <section className="well plan__save" aria-label="Not saved yet">
+          {marks.length > 0 && (
+            <>
+              <div className="plan__what">
+                <span>{marks.length} marked, not saved yet</span>
+                <span className="label">{marks.map((m) => `${m.name} ${formatMinor(m.amountMinor, home)} ${m.kind === "income" ? "received" : "paid"}, due ${formatDay(m.dueOn)}`).join("; ")}</span>
+              </div>
+              <button type="button" className="btn btn--primary" disabled={saving} onClick={saveMarks}><Save size={16} aria-hidden /> {saving ? "Saving" : "Save to records"}</button>
+            </>
+          )}
+          {saveError && <p className="error" role="alert">{saveError}</p>}
+        </section>
+      )}
 
       {at === 0 && missed.length > 0 && (
         <section className="stack-sm" aria-label="Not received yet">
@@ -220,9 +260,10 @@ export function MonthPlanner({ base, done, missed, wishes, home, storeKey }: Pro
             {missed.map((m) => (
               <li key={m.key} className="plan__row">
                 <span />
-                <span className="plan__what"><span>{m.name}</span><span className="label">Expected {formatDay(m.date)}, not counted</span></span>
-                <span className="plan__act"><MarkPaidButton sourceKind={m.type} sourceId={m.sourceId} dueOn={m.date} label="Mark received" /></span>
-                <span className="plan__sum">{money(m.amountMinor)}</span>
+                <span className="plan__what"><span>{m.name}</span><span className="label">Expected {formatDay(m.date)}, {s.paid.includes(m.key) ? "marked received, not saved yet" : "not counted"}</span></span>
+                <span className="plan__act"><Tick on={s.paid.includes(m.key)} income name={m.name} onToggle={() => toggle(m.key)} /></span>
+                <Amount value={s.amount[m.key] ?? m.amountMinor} home={home} label={`Amount for ${m.name}`} changed={m.key in s.amount}
+                  onChange={(v) => save({ ...s, amount: v === null || v === m.amountMinor ? without(s.amount, m.key) : { ...s.amount, [m.key]: v } })} />
               </li>
             ))}
           </ul>
@@ -274,7 +315,7 @@ export function MonthPlanner({ base, done, missed, wishes, home, storeKey }: Pro
         <BuyList base={base} wishes={wishes} cycle={at} scenario={s} home={home} onChange={(buy) => save({ ...s, buy })} />
       </section>
 
-      <p className="label">Changes here are saved on this device only and do not touch your records. Mark paid and Mark received do.</p>
+      <p className="label">This is a simulation. Your records change only when you press Save to records, and only for what you marked paid or received. Everything else stays on this device as a what-if.</p>
     </div>
   );
 }

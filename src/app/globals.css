@@ -634,6 +634,11 @@ nav.seg .seg__opt { text-transform: none; }
 .plan__fig { font: 600 1.625rem/1.1 var(--font-display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .plan__fig[data-state="short"] { color: var(--color-error); }
 .plan__reset { justify-self: start; }
+/* stays in view while ticking things further down */
+.well.plan__save { position: sticky; top: var(--space-sm); z-index: 5; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-md); padding: var(--space-md) var(--space-lg); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); }
+/* below the phone top bar */
+@media (max-width: 48rem) { .well.plan__save { top: calc(56px + var(--space-xs)); } }
+.plan__save .plan__what { flex: 1 1 16rem; }
 .plan__head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-md); }
 .plan__row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto 8.5rem; align-items: center; gap: var(--space-md); padding: var(--space-md) var(--space-lg); border-top: var(--rule-hair) solid var(--color-rule); }
 .plan__row:first-child { border-top: 0; }

@@ -109,6 +109,22 @@ export async function markPaidAction(sourceKind: "loan" | "rule", sourceId: stri
   try { await markPaid(workspace.id, sourceKind, sourceId, dueOn); refresh(); return { message: "Recorded" }; } catch (e) { return fail(e); }
 }
 
+const marks = z.array(z.object({ key: z.string().max(200), sourceKind: z.enum(["loan", "rule"]), sourceId: z.string().max(64), dueOn: day, amountMinor: z.number().int().positive() })).min(1).max(100);
+
+/** The month planner's Save: records everything marked there. Reports what was recorded even if a later one fails. */
+export async function saveMarksAction(input: z.input<typeof marks>): Promise<{ saved: string[]; error?: string }> {
+  const { workspace } = await requireWorkspace();
+  const parsed = marks.safeParse(input);
+  if (!parsed.success) return { saved: [], error: "Each marked item needs an amount above zero" };
+  const saved: string[] = [];
+  const failed: string[] = [];
+  for (const m of parsed.data) {
+    try { await markPaid(workspace.id, m.sourceKind, m.sourceId, m.dueOn, m.amountMinor); saved.push(m.key); } catch (e) { failed.push(fail(e).error!); }
+  }
+  if (saved.length) refresh();
+  return { saved, ...(failed.length ? { error: `${failed.length} not saved: ${[...new Set(failed)].join(", ")}` } : {}) };
+}
+
 export async function matchNowAction(): Promise<CommitState> {
   const { workspace } = await requireWorkspace();
   const n = await autoMatch(workspace.id);
