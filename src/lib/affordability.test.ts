@@ -93,3 +93,20 @@ test("emi terms: an item's own terms win; the standing offer only applies when o
   assert.equal(emiTerms({ ...item, amountMinor: 5_000_000 }, auto), null);
   assert.deepEqual(emiTerms({ ...item, tenure: 12, ratePct: 0, downMinor: 1000 }, auto), { downMinor: 1000, tenure: 12, ratePct: 0, assumed: false });
 });
+
+test("sequence: a later pick never takes money an earlier one is counting on", () => {
+  // The big item is ranked first but only fits in month 2. The small one ranked after it must not be slotted
+  // in sooner if that leaves too little on the day the big one is paid for.
+  const s = base({ startBalance: 0, ends: [3000000, 6000000, 9000000, 12000000], emiLoad: Array(4).fill(0), incomes: Array(4).fill(3000000), upfront: Array(4).fill(0), buffer: 0 });
+  const items = [
+    wish({ id: "big", title: "monitor", type: "want", priceMinor: 5500000 }),
+    wish({ id: "small", title: "watch", type: "desire", priceMinor: 2000000 }),
+  ];
+  const [big, small] = sequence(items, s);
+  assert.equal(big.plan!.index, 2); // 60,000 is there before month 2
+  assert.ok(small.plan!.index > 2, `watch slotted at ${small.plan!.index}`);
+  const emi = wish({ id: "emi", title: "phone", type: "desire", priceMinor: 2000000, financing: { downMinor: 1000000, tenure: 1, ratePct: 0 } });
+  const after = apply(big.plan!, items[0], s);
+  const p = emiPlan(emi, after);
+  assert.ok(!p || p.index > 2, `EMI slotted at ${p?.index}`);
+});
