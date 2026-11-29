@@ -48,7 +48,8 @@ const balanceBefore = (s: State, m: number) => (m === 0 ? s.startBalance : s.end
 /** Earliest month the whole price can be paid in one go without dipping under the buffer afterwards. */
 export function outrightPlan(w: Wish, s: State): OutrightPlan | null {
   for (let m = 0; m < s.ends.length; m++) {
-    const floor = Math.min(balanceBefore(s, m), Math.min(...s.ends.slice(m)));
+    // Later months count twice: how they end, and what is there when a purchase already planned for them is paid.
+    const floor = Math.min(...s.ends.slice(m), ...s.ends.slice(m).map((_, i) => balanceBefore(s, m + i)));
     if (floor - w.priceMinor >= s.buffer) return { method: "outright", index: m };
   }
   return null;
@@ -71,11 +72,14 @@ export function emiPlan(w: Wish, s: State): EmiPlan | null {
     let ratioUnknown = false;
     // Instalments may run past the projection; carry the last known load, income and balance forward, never optimistically.
     const last = H - 1;
-    for (let k = m; k <= m + f.tenure && ok; k++) {
-      const paid = Math.max(0, Math.min(f.tenure, k - m));
+    const paidBy = (k: number) => Math.max(0, Math.min(f.tenure, k - m));
+    for (let k = m; k <= Math.max(m + f.tenure, last) && ok; k++) {
+      const paid = paidBy(k);
       if (k <= last && s.ends[k] - f.downMinor - emi * paid < s.buffer) ok = false;
+      // a purchase already planned for a later month must still have its money on the day
+      if (k > m && k <= last && s.upfront[k] > 0 && balanceBefore(s, k) - f.downMinor - emi * paidBy(k - 1) < s.buffer) ok = false;
       if (k > last && s.ends[last] - f.downMinor - emi * paid < s.buffer) ok = false;
-      if (k > m) {
+      if (k > m && k <= m + f.tenure) {
         const inc = s.incomes[Math.min(k, last)];
         const load = s.emiLoad[Math.min(k, last)];
         if (inc > 0) { if (((load + emi) / inc) * 100 > s.maxRatioPct) ok = false; } else ratioUnknown = true;
