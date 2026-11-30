@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireWorkspace } from "@/server/session";
-import { setCardCycle } from "@/server/services/cards";
+import { setCardCycle, setCardLimit } from "@/server/services/cards";
 import { createTransfer } from "@/server/services/transfers";
 import { toMinor } from "@/lib/money";
 import { todayISO } from "@/lib/dates";
@@ -15,7 +15,12 @@ const day = (v: FormDataEntryValue | null) => (String(v ?? "").trim() ? Number(v
 export async function setCardCycleAction(_: CardState, fd: FormData): Promise<CardState> {
   const { workspace } = await requireWorkspace();
   try {
-    await setCardCycle(workspace.id, String(fd.get("accountId") ?? ""), day(fd.get("statementDay")), day(fd.get("dueDay")));
+    const id = String(fd.get("accountId") ?? "");
+    const raw = String(fd.get("limit") ?? "").trim();
+    const limit = raw ? toMinor(raw, workspace.homeCurrency) : null;
+    if (raw && !limit) return { error: "Enter the limit as an amount above zero, or leave it empty" };
+    await setCardCycle(workspace.id, id, day(fd.get("statementDay")), day(fd.get("dueDay")));
+    await setCardLimit(workspace.id, id, limit);
     revalidatePath("/app", "layout");
     return { message: "Saved" };
   } catch (e) { return fail(e); }

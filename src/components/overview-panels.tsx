@@ -1,18 +1,18 @@
 import Link from "next/link";
-import { CalendarClock, Inbox, PieChart, ShoppingBag, Target, TrendingUp, Wallet } from "lucide-react";
+import { CalendarClock, Inbox, ShoppingBag, Target, TrendingUp, Wallet } from "lucide-react";
 import { UpcomingList, type Upcoming } from "./upcoming-list";
 import { BuyButton } from "./buy-dialog";
 import { listAccounts, listCategories } from "@/server/services/ledger";
-import { spendingAccounts } from "@/lib/savings";
+import { spendingAccounts, TYPE_LABELS } from "@/lib/savings";
+import { cardPayDate } from "@/lib/card";
 import { listExpected } from "@/server/services/commitments";
 import { listCards } from "@/server/services/cards";
 import { affordability } from "@/server/services/wishlist";
 import { budgetStatus, listGoals } from "@/server/services/planner";
-import { listAssets } from "@/server/services/savings";
-import { spendingByCategory } from "@/server/services/reports";
+import { listAssets, listDeposits } from "@/server/services/savings";
 import { pendingCount } from "@/server/services/capture";
 import { formatMinor } from "@/lib/money";
-import { shiftDays, thisMonth, todayISO } from "@/lib/dates";
+import { formatDayYear, shiftDays, thisMonth, todayISO } from "@/lib/dates";
 
 const monthLabel = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("en-IN", { month: "short", year: "numeric", timeZone: "UTC" });
 
@@ -32,9 +32,9 @@ function Panel({ id, title, icon, href, more, wide, children }: { id: string; ti
 /** The rest of the picture under free-to-spend: what is coming, what can be bought, and how the plan is going. */
 export async function OverviewPanels({ workspaceId, home }: { workspaceId: string; home: string }) {
   const today = todayISO(), month = thisMonth();
-  const [expected, cards, wish, budgets, spend, goals, assets, pending, accounts, categories] = await Promise.all([
+  const [expected, cards, wish, budgets, goals, assets, deposits, pending, accounts, categories] = await Promise.all([
     listExpected(workspaceId, shiftDays(today, -45), shiftDays(today, 30)), listCards(workspaceId), affordability(workspaceId, home),
-    budgetStatus(workspaceId, month), spendingByCategory(workspaceId, home, month), listGoals(workspaceId), listAssets(workspaceId), pendingCount(workspaceId),
+    budgetStatus(workspaceId, month), listGoals(workspaceId), listAssets(workspaceId), listDeposits(workspaceId), pendingCount(workspaceId),
     listAccounts(workspaceId), listCategories(workspaceId),
   ]);
   const payFrom = spendingAccounts(accounts, home);
@@ -48,6 +48,12 @@ export async function OverviewPanels({ workspaceId, home }: { workspaceId: strin
   const upcoming: Upcoming[] = [
     ...expected.filter((e) => e.status !== "paid").map((e) => ({ key: e.key, name: e.name, dueOn: e.dueOn, amountMinor: e.amountMinor, income: e.kind === "income", source: { kind: e.sourceKind, id: e.sourceId } })),
     ...cards.filter((c) => c.bill && c.bill.toPay > 0 && c.bill.dueOn <= shiftDays(today, 30)).map((c) => ({ key: `card-${c.id}`, name: `${c.name} bill`, dueOn: c.bill!.dueOn, amountMinor: c.bill!.toPay, income: false })),
+    // spent on a card since its last bill: not billed yet, but already counted against the salary that pays it
+    ...cards.flatMap((c) => {
+      if (!c.bill || c.bill.unbilled <= 0) return [];
+      const dueOn = cardPayDate({ statementDay: c.statementDay!, dueDay: c.dueDay! }, today);
+      return dueOn <= shiftDays(today, 30) ? [{ key: `card-next-${c.id}`, name: `${c.name} next bill, so far`, dueOn, amountMinor: c.bill.unbilled, income: false, unbilled: true }] : [];
+    }),
   ].sort((a, b) => a.dueOn.localeCompare(b.dueOn) || a.name.localeCompare(b.name));
 
   // The buying plan: each purchase uses up room for the next, so these can all be bought as listed.
@@ -57,7 +63,6 @@ export async function OverviewPanels({ workspaceId, home }: { workspaceId: strin
   const sum = (rows: typeof planned) => money(rows.reduce((s, o) => s + o.priceMinor, 0));
 
   const tight = [...budgets].sort((a, b) => b.spent / (b.available || 1) - a.spent / (a.available || 1)).slice(0, 4);
-  const spent = spend.reduce((s, c) => s + c.total, 0);
   const invested = assets.filter((a) => a.currency === home);
 
   return (
@@ -91,21 +96,26 @@ export async function OverviewPanels({ workspaceId, home }: { workspaceId: strin
           </Panel>
         )}
 
-        <Panel id="spend-h" title="Where money went" icon={<PieChart size={18} />} href="/app/plan/reports" more="Trends">
-          {spend.length === 0 ? <p className="label">Nothing spent yet this month.</p> : (
-            <ul className="lines">
-              {spend.slice(0, 5).map((c) => (
-                <li key={c.name} className="lines__bar">
-                  <span className="lines__what">{c.name}</span><span className="lines__sum">{money(c.total)}</span>
-                  <span className="bar__track" aria-hidden><span className="bar__fill" style={{ display: "block", transform: `scaleX(${spent ? c.total / spent : 0})` }} /></span>
-                </li>
-              ))}
+        {invested.length > 0 && (
+          <Panel id="inv-h" title="Investments" icon={<TrendingUp size={18} />} href="/app/plan/savings" more="Update values">
+            <p className="panel__figure">{money(invested.reduce((s, a) => s + a.valueMinor, 0))}</p>
+            <ul className="lines lines--invest">
+              {[...invested].sort((a, b) => b.valueMinor - a.valueMinor).map((a) => {
+                const fd = deposits.find((d) => d.accountId === a.id);
+                return (
+                  <li key={a.id}>
+                    <span className="lines__what">{a.name}<span className="label">{TYPE_LABELS[a.type] ?? a.type}, {fd ? `matures ${formatDayYear(fd.maturityOn)}` : a.valuedOn ? `as of ${formatDayYear(a.valuedOn)}` : "what you put in"}</span></span>
+                    <span className="lines__sum">{money(a.valueMinor)}</span>
+                  </li>
+                );
+              })}
             </ul>
-          )}
-        </Panel>
+            <p className="label">Figures you entered, not live prices.</p>
+          </Panel>
+        )}
 
-        <Panel id="bud-h" title="Budgets" icon={<Wallet size={18} />} href="/app/plan/budgets" more={budgets.length ? "All budgets" : "Set one"}>
-          {tight.length === 0 ? <p className="label">Give a category a monthly limit and see here how much is left.</p> : (
+        {tight.length > 0 && (
+          <Panel id="bud-h" title="Budgets" icon={<Wallet size={18} />} href="/app/plan/budgets" more="All budgets">
             <ul className="lines">
               {tight.map((b) => (
                 <li key={b.id} className="lines__bar">
@@ -115,13 +125,6 @@ export async function OverviewPanels({ workspaceId, home }: { workspaceId: strin
                 </li>
               ))}
             </ul>
-          )}
-        </Panel>
-
-        {invested.length > 0 && (
-          <Panel id="inv-h" title="Savings and investments" icon={<TrendingUp size={18} />} href="/app/plan/savings" more="Details">
-            <p className="panel__figure">{money(invested.reduce((s, a) => s + a.valueMinor, 0))}</p>
-            <ul className="lines">{[...invested].sort((a, b) => b.valueMinor - a.valueMinor).slice(0, 5).map((a) => <li key={a.id}><span className="lines__what">{a.name}</span><span className="lines__sum">{money(a.valueMinor)}</span></li>)}</ul>
           </Panel>
         )}
 

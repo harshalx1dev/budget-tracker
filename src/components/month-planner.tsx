@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore, useTransition } from "react";
-import { Check, Plus, RotateCcw, Save, X } from "lucide-react";
+import { ArrowDownLeft, Check, FlaskConical, Plus, ReceiptText, RotateCcw, Save, ShoppingBag, ShoppingBasket, X, type LucideIcon } from "lucide-react";
+import { SectionHead } from "./section-head";
 import { saveMarksAction } from "@/app/app/commit-actions";
 import { EditDialog, useCloseWhenSaved } from "./edit-dialog";
 import { Field } from "./field";
 import { WishFilters } from "./wish-controls";
 import { applyScenario, EMPTY, eventStretch, marksToSave, readScenario, type Baseline, type PlanEvent, type Purchase, type Scenario } from "@/lib/scenario";
 import { exponent, formatMinor, toMinor } from "@/lib/money";
-import { formatDay, shiftDays } from "@/lib/dates";
+import { daysBetween, formatDay, shiftDays } from "@/lib/dates";
 import { readView, viewWishes, type ViewItem } from "@/lib/wish-view";
 
 type Done = { key: string; name: string; date: string; kind: "income" | "expense"; amountMinor: number };
@@ -96,6 +97,11 @@ function BuyList({ base, wishes, cycle, scenario, home, onChange }: { base: Base
                     )}
                   </div>
                 )}
+                {on && (() => {
+                  const card = base.cards.find((c) => c.id === p.cardId);
+                  return card && card.availableMinor != null && item.priceMinor * count > card.availableMinor
+                    ? <p className="error plan__opts">This is more than the {money(Math.max(0, card.availableMinor))} left on {card.name}&rsquo;s limit.</p> : null;
+                })()}
               </li>
             );
           })}
@@ -169,6 +175,11 @@ export function MonthPlanner({ base, done, wishes, home, storeKey }: Props) {
   });
   const soon = shiftDays(base.today, 7);
 
+  const days = daysBetween(cycle.start, cycle.end) + 1;
+  const estimate = base.everyday[at] ?? 0;
+  const everydayNote = String(at) in s.everyday ? `Your own figure. The app's estimate was ${money(estimate)}.`
+    : estimate === 0 ? "There is no estimate yet, so nothing is counted. Type what you expect to spend."
+    : `About ${money(estimate / days)} a day for ${days} ${days === 1 ? "day" : "days"}, estimated from ${base.basis === "budgets" ? "your budgets and your spending in recent months" : "your spending in recent months"}. Type your own figure to change it.`;
   const without = <T,>(o: Record<string, T>, k: string) => Object.fromEntries(Object.entries(o).filter(([key]) => key !== k));
   const setAmount = (e: PlanEvent, v: number | null) => save({ ...s, amount: v === null || v === e.amountMinor ? without(s.amount, e.key) : { ...s.amount, [e.key]: v } });
 
@@ -194,9 +205,9 @@ export function MonthPlanner({ base, done, wishes, home, storeKey }: Props) {
       </li>
     );
   };
-  const group = (title: string, total: number, children: React.ReactNode, tools?: React.ReactNode, note?: string) => (
+  const group = (title: string, icon: LucideIcon, total: number, children: React.ReactNode, tools?: React.ReactNode, note?: string) => (
     <section className="stack-sm" aria-label={title}>
-      <div className="plan__head"><h2>{title}</h2><p className="row__value">{money(total)}{note && <span className="label"> {note}</span>}</p></div>
+      <div className="plan__head"><SectionHead icon={icon}>{title}</SectionHead><p className="row__value">{money(total)}{note && <span className="label"> {note}</span>}</p></div>
       {children}
       {tools}
     </section>
@@ -271,20 +282,20 @@ export function MonthPlanner({ base, done, wishes, home, storeKey }: Props) {
         </section>
       )}
 
-      {group("Money in", r.income, incoming.length + doneHere.filter((d) => d.kind === "income").length === 0 ? <p className="label">Nothing is expected in this stretch.</p> : (
+      {group("Money in", ArrowDownLeft, r.income, incoming.length + doneHere.filter((d) => d.kind === "income").length === 0 ? <p className="label">Nothing is expected in this stretch.</p> : (
         <ul className="well rows">{doneHere.filter((d) => d.kind === "income").map(doneRow)}{incoming.map(eventRow)}</ul>
       ), undefined, doneHere.some((d) => d.kind === "income") ? "still to come" : undefined)}
 
-      {group("Bills and EMIs", r.bills, outgoing.length + doneHere.filter((d) => d.kind === "expense").length === 0 ? <p className="label">No bills fall in this stretch.</p> : (
+      {group("Bills and EMIs", ReceiptText, r.bills, outgoing.length + doneHere.filter((d) => d.kind === "expense").length === 0 ? <p className="label">No bills fall in this stretch.</p> : (
         <ul className="well rows">{doneHere.filter((d) => d.kind === "expense").map(doneRow)}{outgoing.map(eventRow)}</ul>
       ), undefined, doneHere.some((d) => d.kind === "expense") ? "still to come" : undefined)}
       {at === 0 && done.length > 0 && <p className="label">Ticked ones are already in your balance, so they are not counted again.</p>}
 
-      {group("Day-to-day spending", r.everyday, (
+      {group("Day-to-day spending", ShoppingBasket, r.everyday, (
         <ul className="well rows">
-          <li className="plan__row">
-            <span />
-            <span className="plan__what"><span>Food, travel and the rest</span><span className="label">{String(at) in s.everyday ? "Your figure" : "Estimated from your budgets and recent spending"}</span></span>
+          <li className="plan__row plan__row--long">
+            <span className="plan__tick" aria-hidden><ShoppingBasket size={20} /></span>
+            <span className="plan__what"><span>Everything that is not a bill</span><span className="label">Groceries, food, fuel, shopping and the like. {everydayNote}</span></span>
             <span className="plan__act" />
             <Amount value={r.everyday} home={home} label="Day-to-day spending" changed={String(at) in s.everyday}
               onChange={(v) => save({ ...s, everyday: v === null ? without(s.everyday, String(at)) : { ...s.everyday, [at]: v } })} />
@@ -292,7 +303,7 @@ export function MonthPlanner({ base, done, wishes, home, storeKey }: Props) {
         </ul>
       ))}
 
-      {group("What if", whatIfTotal, whatIfs.length === 0 ? <p className="label">Switch on something from your list below, or add a one-off, to see what would be left.</p> : (
+      {group("What if", FlaskConical, whatIfTotal, whatIfs.length === 0 ? <p className="label">Switch on something from your list below, or add a one-off, to see what would be left.</p> : (
         <ul className="well rows">
           {whatIfs.map((w) => (
             <li key={w.key} className="plan__row">
@@ -312,7 +323,7 @@ export function MonthPlanner({ base, done, wishes, home, storeKey }: Props) {
       ))}
 
       <section className="stack-sm" aria-label="Want to buy">
-        <h2>Want to buy</h2>
+        <SectionHead icon={ShoppingBag}>Want to buy</SectionHead>
         <BuyList base={base} wishes={wishes} cycle={at} scenario={s} home={home} onChange={(buy) => save({ ...s, buy })} />
       </section>
 

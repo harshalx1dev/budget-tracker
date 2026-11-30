@@ -4,7 +4,7 @@ import { db, schema } from "@/server/db";
 
 const { accounts, categories, transactions } = schema;
 
-export type NewAccount = { name: string; type: (typeof accounts.$inferInsert)["type"]; currency: string; openingBalanceMinor: number; aliases: string[]; statementDay?: number | null; dueDay?: number | null };
+export type NewAccount = { name: string; type: (typeof accounts.$inferInsert)["type"]; currency: string; openingBalanceMinor: number; aliases: string[]; statementDay?: number | null; dueDay?: number | null; creditLimitMinor?: number | null };
 export type NewTransaction = {
   accountId: string;
   categoryId: string | null;
@@ -20,7 +20,7 @@ export async function listAccounts(workspaceId: string) {
   // Balance = opening + income - expense, in the account's own currency.
   const bal = sql<number>`${accounts.openingBalanceMinor} + coalesce(sum(case when ${transactions.kind} = 'income' then ${transactions.amountMinor} else -${transactions.amountMinor} end), 0)`.mapWith(Number);
   return db
-    .select({ id: accounts.id, name: accounts.name, type: accounts.type, currency: accounts.currency, aliases: accounts.aliases, balanceMinor: bal })
+    .select({ id: accounts.id, name: accounts.name, type: accounts.type, currency: accounts.currency, aliases: accounts.aliases, creditLimitMinor: accounts.creditLimitMinor, balanceMinor: bal })
     .from(accounts)
     .leftJoin(transactions, eq(transactions.accountId, accounts.id))
     .where(eq(accounts.workspaceId, workspaceId))

@@ -8,7 +8,7 @@ function Msg({ s }: { s: CardState }) {
   return <p className="label" role="status">{s.error ? <span className="error">{s.error}</span> : s.message}</p>;
 }
 
-export function CardCycleForm({ id, statementDay, dueDay }: { id: string; statementDay: number | null; dueDay: number | null }) {
+export function CardCycleForm({ id, statementDay, dueDay, limit }: { id: string; statementDay: number | null; dueDay: number | null; limit: string }) {
   const [s, action, pending] = useActionState<CardState, FormData>(setCardCycleAction, {});
   return (
     <form action={action} className="card-form" aria-busy={pending}>
@@ -19,7 +19,10 @@ export function CardCycleForm({ id, statementDay, dueDay }: { id: string; statem
       <Field label="Due date" hint="The day of the month the bill must be paid by, for example 5. It counts against the salary that arrives before it.">
         <input name="dueDay" inputMode="numeric" placeholder="5" defaultValue={dueDay ?? ""} className="input" />
       </Field>
-      <button className="btn btn--secondary" disabled={pending}>Save dates</button>
+      <Field label="Credit limit" hint="The most the card lets you owe. Leave empty if you do not want to track it.">
+        <input name="limit" inputMode="decimal" placeholder="100000" defaultValue={limit} className="input" />
+      </Field>
+      <button className="btn btn--secondary" disabled={pending}>Save</button>
       <Msg s={s} />
     </form>
   );

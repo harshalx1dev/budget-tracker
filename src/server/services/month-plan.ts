@@ -35,7 +35,7 @@ export async function planBaseline(workspaceId: string, home: string) {
   const span = { cycles, byPayday, today };
 
   // Only money that can actually be paid out: cards with dates are paid on their due dates instead.
-  const dated: PlanCard[] = cards.filter((c) => c.bill && c.currency === home).map((c) => ({ id: c.id, name: c.name, statementDay: c.statementDay!, dueDay: c.dueDay! }));
+  const dated: PlanCard[] = cards.filter((c) => c.bill && c.currency === home).map((c) => ({ id: c.id, name: c.name, statementDay: c.statementDay!, dueDay: c.dueDay!, availableMinor: c.limitMinor === null ? null : c.limitMinor - c.usedMinor }));
   const datedIds = new Set(dated.map((c) => c.id));
   const startMinor = accounts.filter((a) => a.currency === home && !isAssetType(a.type) && (!datedIds.has(a.id) || a.balanceMinor > 0)).reduce((s, a) => s + a.balanceMinor, 0);
 
@@ -84,6 +84,6 @@ export async function planBaseline(workspaceId: string, home: string) {
   // Income whose day has passed without being received is not counted on, but can still be marked.
   const missed: PlanEvent[] = expected.filter((e) => e.status !== "paid" && e.kind === "income" && e.dueOn < today)
     .map((e) => ({ key: e.key, name: e.name, date: e.dueOn, kind: e.kind, amountMinor: e.amountMinor, type: e.sourceKind, sourceId: e.sourceId, dueOn: e.dueOn }));
-  const base: Baseline = { today, byPayday, startMinor, cycles, events, everyday, held, items, cards: dated, missed };
+  const base: Baseline = { today, byPayday, startMinor, cycles, events, everyday, held, items, cards: dated, missed, basis: fc.hasBudgets ? "budgets" : everyday.some((v) => v > 0) ? "recent" : "none" };
   return { base, done };
 }

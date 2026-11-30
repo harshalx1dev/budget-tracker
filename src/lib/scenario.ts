@@ -17,10 +17,12 @@ export type PlanEvent = {
   chargedOn?: string; cardName?: string;
 };
 export type PlanItem = { id: string; title: string; priceMinor: number; left: number; emi: { downMinor: number; tenure: number; ratePct: number } | null };
-export type PlanCard = { id: string; name: string; statementDay: number; dueDay: number };
+export type PlanCard = { id: string; name: string; statementDay: number; dueDay: number; availableMinor?: number | null };
 export type Baseline = {
   today: string; byPayday: boolean; startMinor: number; cycles: Cycle[]; events: PlanEvent[]; everyday: number[]; held: number[];
   items: PlanItem[]; cards: PlanCard[];
+  /** what the day-to-day estimate rests on */
+  basis?: "budgets" | "recent" | "none";
   /** income whose day passed without arriving: not counted unless it is marked received */
   missed?: PlanEvent[];
 };

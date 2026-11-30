@@ -105,6 +105,7 @@ export const accounts = pgTable("accounts", {
   // Credit cards only: the day of the month the bill is made and the day it must be paid.
   statementDay: integer("statement_day"),
   dueDay: integer("due_day"),
+  creditLimitMinor: money("credit_limit_minor"),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   createdAt: createdAt(),
 }, (t) => [index("accounts_workspace_idx").on(t.workspaceId)]);

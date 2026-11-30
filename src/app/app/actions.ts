@@ -70,7 +70,10 @@ export async function addAccount(_: FormState, fd: FormData): Promise<FormState>
   const statementDay = card ? day("statementDay") : null, dueDay = card ? day("dueDay") : null;
   const validDay = (d: number | null) => d === null || (Number.isInteger(d) && d >= 1 && d <= 31);
   if (!validDay(statementDay) || !validDay(dueDay) || (statementDay === null) !== (dueDay === null)) return { error: "Give both card days, each between 1 and 31, or neither" };
-  await createAccount(workspace.id, { ...rest, currency, openingBalanceMinor: card && entered ? -entered : entered, statementDay, dueDay });
+  const limitRaw = card ? String(fd.get("limit") ?? "").trim() : "";
+  const creditLimitMinor = limitRaw ? toMinor(limitRaw, currency) : null;
+  if (limitRaw && !creditLimitMinor) return { error: "Enter the limit as an amount above zero, or leave it empty" };
+  await createAccount(workspace.id, { ...rest, currency, openingBalanceMinor: card && entered ? -entered : entered, statementDay, dueDay, creditLimitMinor });
   revalidatePath("/app", "layout");
   return { ok: true };
 }

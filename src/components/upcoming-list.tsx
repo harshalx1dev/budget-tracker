@@ -10,6 +10,8 @@ export type Upcoming = {
   key: string; name: string; dueOn: string; amountMinor: number; income: boolean;
   /** The bill or loan behind it; a card bill has none and is paid from the card block. */
   source?: { kind: "loan" | "rule"; id: string };
+  /** card spending still waiting for its bill: nothing to press yet */
+  unbilled?: boolean;
 };
 
 const KEY = "budggyy-upcoming-days";
@@ -41,7 +43,7 @@ export function UpcomingList({ items, today, home }: { items: Upcoming[]; today:
               <span className="lines__sum amt" data-kind={i.income ? "income" : "expense"}>{i.income ? "+" : ""}{money(i.amountMinor)}</span>
               <span className="lines__act">
                 {i.source ? <MarkPaidButton sourceKind={i.source.kind} sourceId={i.source.id} dueOn={i.dueOn} label={i.income ? "Mark received" : "Mark paid"} />
-                  : <Link href="/app/accounts#cards-h" className="pill pill--outline">Pay card</Link>}
+                  : i.unbilled ? <span className="label">Not billed yet</span> : <Link href="/app/accounts#cards-h" className="pill pill--outline">Pay card</Link>}
               </span>
             </li>
           ))}

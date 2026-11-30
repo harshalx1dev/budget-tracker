@@ -27,6 +27,7 @@ export function AccountForm({ homeCurrency }: { homeCurrency: string }) {
         <>
           <label className="field"><span className="label">Bill made on day</span><input name="statementDay" inputMode="numeric" placeholder="15" className="input" /></label>
           <label className="field"><span className="label">Pay by day</span><input name="dueDay" inputMode="numeric" placeholder="5" className="input" /></label>
+          <label className="field"><span className="label">Credit limit (optional)</span><input name="limit" inputMode="decimal" placeholder="100000" className="input" /></label>
         </>
       )}
       <label className="field"><span className="label">Quick-add words</span><input name="aliases" maxLength={80} placeholder="upi, gpay" className="input" /></label>

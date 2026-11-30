@@ -34,11 +34,23 @@ export function CardSection({ cards, payFrom }: { cards: Card[]; payFrom: { id: 
                   <p className="when" data-tone={status.tone}>{status.text}</p>
                 </div>
               </div>
+              {c.limitMinor ? (() => {
+                const left = c.limitMinor - c.usedMinor;
+                const money = (v: number) => formatMinor(v, c.currency, { whole: true });
+                return (
+                  <div className="card-row__limit">
+                    <p className="label">{money(c.usedMinor)} of {money(c.limitMinor)} limit used, <span data-bad={left < 0 || undefined}>{left < 0 ? `${money(-left)} over` : `${money(left)} left`}</span></p>
+                    <div className="bar__track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round((c.usedMinor / c.limitMinor) * 100))} aria-label={`${c.name} limit used`}>
+                      <div className="bar__fill" data-over={left < 0} style={{ transform: `scaleX(${Math.min(1, c.usedMinor / c.limitMinor)})` }} />
+                    </div>
+                  </div>
+                );
+              })() : null}
               {b && b.unbilled > 0 && <p className="label">{formatMinor(b.unbilled, c.currency, { whole: true })} spent since the last bill goes on the {formatDay(b.nextStatementOn)} bill.</p>}
               {b && b.toPay > 0 && <PayCardForm id={c.id} amount={String(b.toPay / 100)} from={payFrom} />}
               <details className="more-line" open={!b}>
-                <summary><CalendarDays size={15} aria-hidden />{b ? "Change card dates" : "Add card dates"}</summary>
-                <div className="more-line__body"><CardCycleForm id={c.id} statementDay={c.statementDay} dueDay={c.dueDay} /></div>
+                <summary><CalendarDays size={15} aria-hidden />{!b ? "Add card dates and limit" : c.limitMinor ? "Change dates or limit" : "Add a limit or change dates"}</summary>
+                <div className="more-line__body"><CardCycleForm key={`${c.statementDay}-${c.dueDay}-${c.limitMinor}`} id={c.id} statementDay={c.statementDay} dueDay={c.dueDay} limit={c.limitMinor ? String(c.limitMinor / 100) : ""} /></div>
               </details>
             </li>
           );
