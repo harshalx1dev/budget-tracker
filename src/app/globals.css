@@ -114,7 +114,7 @@
   .sidebar { display: none; }
   .mbar { position: sticky; top: 0; z-index: var(--z-sticky-nav); display: flex; align-items: center; justify-content: space-between; min-height: 56px; padding: 0 var(--space-md); background: color-mix(in oklab, var(--color-paper) 90%, transparent); backdrop-filter: blur(8px); border-bottom: var(--rule-hair) solid var(--color-rule); }
   .mbar .wordmark { padding: 0; }
-  .tabbar { position: fixed; inset: auto 0 0 0; z-index: var(--z-sticky-nav); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-2xs); padding: var(--space-2xs) var(--space-xs) max(var(--space-2xs), env(safe-area-inset-bottom)); background: var(--color-paper-2); border-top: var(--rule-hair) solid var(--color-rule); }
+  .tabbar { position: fixed; inset: auto 0 0 0; z-index: var(--z-sticky-nav); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2xs); padding: var(--space-2xs) var(--space-xs) max(var(--space-2xs), env(safe-area-inset-bottom)); background: var(--color-paper-2); border-top: var(--rule-hair) solid var(--color-rule); }
   .tab { display: grid; justify-items: center; gap: 3px; padding: var(--space-xs) 0; border-radius: var(--radius-control); color: var(--color-muted); font: 500 0.6875rem/1 var(--font-body); text-decoration: none; transition: color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out); }
   .tab[aria-current="page"] { color: var(--color-ink); background: var(--color-brass-soft); }
   .tab[aria-current="page"] svg { color: var(--color-brass-ink); }
@@ -680,3 +680,6 @@ nav.seg .seg__opt { text-transform: none; }
 }
 /* a row with a long explanation: on a phone the amount goes underneath so the words have room */
 @media (max-width: 48rem) { .plan__row--long { grid-template-columns: 44px minmax(0, 1fr); } .plan__row--long > .plan__amount { grid-column: 2; max-width: 10rem; } }
+.section-tabs { margin-bottom: var(--space-xl); }
+.section-tabs:empty { display: none; }
+@media (max-width: 40rem) { .section-tabs { gap: var(--space-3xs); } .section-tabs .pill { padding: 0 var(--space-xs); } }

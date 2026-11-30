@@ -78,7 +78,7 @@ export type EditableRule = {
   startOn: string; endOn: string; count: number | null; pattern: string; accountId: string; categoryId: string; intoAccountId: string;
 };
 
-/** One form for bills (under Plan) and income (under Accounts); `only` says which it is. */
+/** One form for bills and for income; `only` says which it is. */
 export function RecurringForm({ accounts, categories, savingsAccounts = [], item, only }: { accounts: (Acct & { type?: string })[]; categories: Cat[]; savingsAccounts?: Acct[]; item?: EditableRule; only: "income" | "expense" }) {
   const [s, action, pending] = useActionState<CommitState, FormData>(addRecurringAction, {});
   const ref = useResetOnSuccess(s);

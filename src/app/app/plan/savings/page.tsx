@@ -13,7 +13,7 @@ import { formatMinor } from "@/lib/money";
 import { formatDay, formatDayYear, thisMonth } from "@/lib/dates";
 import { fdMaturityEstimate, isAssetType, savingsRate, TYPE_LABELS } from "@/lib/savings";
 
-export const metadata = { title: "Savings" };
+export const metadata = { title: "Investments" };
 
 async function SavingsLoader() {
   const { workspace } = await requireWorkspace();
@@ -32,7 +32,7 @@ async function SavingsLoader() {
 
   return (
     <div className="settle stack">
-      <h1>Savings</h1>
+      <h1>Investments</h1>
       <Summary figure={formatMinor(nw.netWorthMinor, home, { whole: true })} caption="net worth: your accounts plus savings, less loans owed" />
       <dl className="trio">
         <div><dt><Wallet size={16} aria-hidden />In your accounts</dt><dd>{formatMinor(nw.liquidMinor, home, { whole: true })}</dd></div>

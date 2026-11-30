@@ -18,8 +18,7 @@ export async function IncomeSection({ workspaceId, home }: { workspaceId: string
   const income = rules.filter((r) => r.kind === "income");
   const places = accounts.filter((a) => !isAssetType(a.type)).map((a) => ({ id: a.id, name: a.name, type: a.type }));
   return (
-    <section id="income" className="stack-sm" aria-labelledby="income-h">
-      <h2 id="income-h">Income</h2>
+    <section className="stack-sm" aria-label="Regular income">
       {income.length === 0 ? (
         <p className="label">Add your salary and anything else that arrives regularly, so the app knows when money is coming.</p>
       ) : (
