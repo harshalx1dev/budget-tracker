@@ -92,7 +92,7 @@ export async function OverviewPanels({ workspaceId, home }: { workspaceId: strin
                 <ul className="lines lines--buy">{next.slice(0, now.length ? 3 : 5).map((o) => <li key={o.id}><span className="lines__when">{monthLabel(o.month!)}</span><span className="lines__what">{o.title}</span><span className="lines__sum">{money(o.priceMinor)}</span>{buy(o.id)}</li>)}</ul>
               </>
             )}
-            {!wish.incomeKnown && <p className="label">Add your salary under Accounts to get dates.</p>}
+            {!wish.incomeKnown && <p className="label">Add your salary under Money, then Income, to get dates.</p>}
           </Panel>
         )}
 

@@ -14,9 +14,8 @@ import { inHand, isAssetType, TYPE_LABELS } from "@/lib/savings";
 import { CreditCard, Landmark, TrendingUp, Wallet } from "lucide-react";
 import { TransferForm, ReconcileForm } from "@/components/money-moves";
 import { AccountForm } from "@/components/account-form";
-import { IncomeSection } from "@/components/income-section";
 
-export const metadata = { title: "Accounts" };
+export const metadata = { title: "Accounts and cards" };
 
 async function AccountsLoader() {
   const { workspace } = await requireWorkspace();
@@ -26,7 +25,7 @@ async function AccountsLoader() {
   const hand = inHand(accounts, workspace.homeCurrency);
   return (
     <div className="settle stack">
-      <h1>Accounts</h1>
+      <h1>Accounts and cards</h1>
       <Summary figure={formatMinor(hand.money, workspace.homeCurrency, { whole: true })}
         caption={`in bank and cash${hand.owedOnCards ? `, with ${formatMinor(hand.owedOnCards, workspace.homeCurrency, { whole: true })} owed on cards` : ""}. Savings and investments are not included.`} />
       <section className="well table-wrap" aria-label="Your accounts">
@@ -43,7 +42,6 @@ async function AccountsLoader() {
       </section>
       <CardSection cards={cards} payFrom={["bank", "wallet", "cash"].flatMap((t) => accounts.filter((a) => a.type === t))} />
       <AddPanel label="Add an account or credit card"><AccountForm homeCurrency={workspace.homeCurrency} /></AddPanel>
-      <IncomeSection workspaceId={workspace.id} home={workspace.homeCurrency} />
       <section className="stack-sm" aria-labelledby="mv-h">
         <h2 id="mv-h">Move money</h2>
         <TransferForm accounts={accounts} />

@@ -19,7 +19,7 @@ async function MonthLoader() {
       <h1>Month planner</h1>
       <p className="label">
         {plan.base.byPayday ? "This stretch and the next three, salary to salary. Each figure is what is left just before the next salary."
-          : <>This month and the next three. <Link href="/app/accounts#income" className="link">Add your salary</Link> to plan from payday to payday.</>}
+          : <>This month and the next three. <Link href="/app/accounts/income" className="link">Add your salary</Link> to plan from payday to payday.</>}
       </p>
       <MonthPlanner {...plan} wishes={wishes} home={home} storeKey={`budggyy-plan-${workspace.id}`} />
     </div>
