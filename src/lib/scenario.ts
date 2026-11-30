@@ -21,8 +21,6 @@ export type PlanCard = { id: string; name: string; statementDay: number; dueDay:
 export type Baseline = {
   today: string; byPayday: boolean; startMinor: number; cycles: Cycle[]; events: PlanEvent[]; everyday: number[]; held: number[];
   items: PlanItem[]; cards: PlanCard[];
-  /** what the day-to-day estimate rests on */
-  basis?: "budgets" | "recent" | "none";
   /** income whose day passed without arriving: not counted unless it is marked received */
   missed?: PlanEvent[];
 };

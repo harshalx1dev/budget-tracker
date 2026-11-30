@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, gte, inArray, isNull, lt, notExists, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { db, schema } from "@/server/db";
 import { listAccounts } from "@/server/services/ledger";
 import { listCards } from "@/server/services/cards";
@@ -7,10 +7,10 @@ import { cardOutflows, cardPayDate } from "@/lib/card";
 import { listExpected } from "@/server/services/commitments";
 import { listAssets, upcomingMaturities } from "@/server/services/savings";
 import { ASSET_TYPES, isAssetType } from "@/lib/savings";
-import { budgetAvailable, computeMonthlySafe, beyondBills, computeSafeToSpend, goalHolds, goalProgress, monthEnd, nextMonth, projectForecast, variableSpend, type ForecastMonth } from "@/lib/planner";
-import { addMonths, daysBetween, shiftDays, todayISO } from "@/lib/dates";
+import { budgetAvailable, computeMonthlySafe, computeSafeToSpend, goalHolds, goalProgress, monthEnd, nextMonth, projectForecast, variableSpend, type ForecastMonth } from "@/lib/planner";
+import { daysBetween, shiftDays, todayISO } from "@/lib/dates";
 
-const { budgets, categories, expectedMatches, goalContributions, goals, transactions, workspaces } = schema;
+const { budgets, categories, goalContributions, goals, transactions, workspaces } = schema;
 
 /* ---------- budgets ---------- */
 
@@ -212,33 +212,8 @@ export async function forecast(workspaceId: string, homeCurrency: string, count 
   // Bills that are late still have to be paid, so they fall in this month.
   const expected = expectedAll.filter((e) => e.status !== "paid" && (e.kind === "expense" || e.dueOn >= today)).map((e) => (e.dueOn < today ? { ...e, dueOn: today } : e));
 
-  // Recent uncommitted spend (not matched to a loan or rule) as the baseline for categories without a budget.
-  const histFrom = addMonths(`${thisYM}-01`, -3).slice(0, 7);
-  const prevEnd = shiftDays(`${thisYM}-01`, -1);
-  const hist = await db
-    .select({ categoryId: transactions.categoryId, total: sql<number>`sum(${transactions.amountMinor})`.mapWith(Number), first: sql<string>`min(${transactions.occurredOn})` })
-    .from(transactions)
-    .where(and(
-      eq(transactions.workspaceId, workspaceId), eq(transactions.kind, "expense"), isNull(transactions.transferId),
-      gte(transactions.occurredOn, `${histFrom}-01`), lt(transactions.occurredOn, `${thisYM}-01`),
-      notExists(db.select({ x: sql`1` }).from(expectedMatches).where(eq(expectedMatches.transactionId, transactions.id))),
-    ))
-    .groupBy(transactions.categoryId);
-  const [firstTx] = await db.select({ d: sql<string | null>`min(${transactions.occurredOn})` }).from(transactions).where(eq(transactions.workspaceId, workspaceId));
-  const monthsOfHistory = firstTx?.d ? Math.min(3, Math.max(1, Math.round(daysBetween(firstTx.d > `${histFrom}-01` ? firstTx.d : `${histFrom}-01`, prevEnd) / 30))) : 1;
-  const budgetedIds = new Set(status.map((b) => b.categoryId));
-  const average = new Map<string | null, number>(hist.filter((h) => !h.categoryId || !budgetedIds.has(h.categoryId)).map((h) => [h.categoryId, h.total / monthsOfHistory]));
-  // Bills by category for each full month ahead.
-  const billsByMonth = yms.slice(1).map((ym) => {
-    const m = new Map<string | null, number>();
-    for (const e of expectedAll) if (e.kind === "expense" && e.dueOn.slice(0, 7) === ym) m.set(e.categoryId, (m.get(e.categoryId) ?? 0) + e.amountMinor);
-    return m;
-  });
-  const unbudgetedAvg = beyondBills(average, billsByMonth);
-
   const cardLines = cardOutflows(billed, expected.filter((e) => e.kind === "expense").map((e) => ({ accountId: e.accountId, on: e.dueOn, amountMinor: e.amountMinor })), today)
     .map((l) => ({ ...l, dueOn: l.dueOn < today ? today : l.dueOn }));
-  const dim = new Date(Date.UTC(+thisYM.slice(0, 4), +thisYM.slice(5, 7), 0)).getUTCDate();
   const months: ForecastMonth[] = yms.map((ym, i) => {
     const inMonth = expected.filter((e) => e.dueOn.slice(0, 7) === ym);
     // Fixed deposits paying out this month come back as money you can spend.
@@ -246,11 +221,7 @@ export async function forecast(workspaceId: string, homeCurrency: string, count 
     const committed = inMonth.filter((e) => e.kind === "expense" && !(e.accountId && billedIds.has(e.accountId))).reduce((s, e) => s + e.amountMinor, 0)
       + cardLines.filter((l) => l.dueOn.slice(0, 7) === ym).reduce((s, l) => s + l.amountMinor, 0);
     const committedIn = (cat: string) => inMonth.filter((e) => e.kind === "expense" && e.categoryId === cat).reduce((s, e) => s + e.amountMinor, 0);
-    const variable = variableSpend({
-      budgeted: status.map((b) => ({ limitAvailable: i === 0 ? b.available : b.limit, committed: committedIn(b.categoryId), spentSoFar: i === 0 ? b.spent : 0 })),
-      unbudgetedAvg,
-      fractionLeft: i === 0 ? (dim - Number(today.slice(8)) + 1) / dim : 1,
-    });
+    const variable = variableSpend(status.map((b) => ({ limitAvailable: i === 0 ? b.available : b.limit, committed: committedIn(b.categoryId), spentSoFar: i === 0 ? b.spent : 0 })));
     return { month: ym, income, committed, variable };
   });
 
@@ -263,6 +234,5 @@ export async function forecast(workspaceId: string, homeCurrency: string, count 
     rows: projectForecast(startBalance, months),
     incomeKnown: expected.some((e) => e.kind === "income"),
     hasBudgets: status.length > 0,
-    unbudgetedAvg,
   };
 }
