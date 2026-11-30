@@ -67,3 +67,16 @@ test("planner: ticking off is only a simulation until saved", () => {
   // ticks for things no longer in the plan (already recorded) are dropped
   assert.deepEqual(readScenario(JSON.stringify({ paid: ["gone", "old", "rent1"] }), b).paid, ["old", "rent1"]);
 });
+
+test("planner: a card bill due on payday comes out of the salary before it", () => {
+  const card = (date: string): PlanEvent => ({ ...event("bill", date, "expense", 3000), type: "card" });
+  const r = applyScenario({ ...base, events: [...base.events, card("2026-12-31")] }, EMPTY);
+  assert.deepEqual(r.map((c) => c.bills), [0, 23000, 0, 0]);
+  // due just after payday, that salary pays it
+  assert.deepEqual(applyScenario({ ...base, events: [card("2027-01-05")] }, EMPTY).map((c) => c.bills), [0, 0, 3000, 0]);
+  // due on the payday that ends the last stretch
+  assert.deepEqual(applyScenario({ ...base, events: [card("2027-02-28")] }, EMPTY).map((c) => c.bills), [0, 0, 0, 3000]);
+  // other bills stay on their day, and calendar months have no payday to wait for
+  assert.equal(applyScenario({ ...base, events: [event("sip", "2026-12-31", "expense", 1000)] }, EMPTY)[2].bills, 1000);
+  assert.equal(applyScenario({ ...base, byPayday: false, events: [card("2026-12-31")] }, EMPTY)[2].bills, 3000);
+});

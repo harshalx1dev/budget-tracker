@@ -10,7 +10,7 @@ import { getAutoEmi, listWishlist } from "@/server/services/wishlist";
 import { emiTerms } from "@/lib/affordability";
 import { isAssetType } from "@/lib/savings";
 import { addMonths, shiftDays, todayISO } from "@/lib/dates";
-import { cardPayDate, everydayFor, type Baseline, type Cycle, type PlanCard, type PlanEvent } from "@/lib/scenario";
+import { cardPayDate, everydayFor, stretchOf, type Baseline, type Cycle, type PlanCard, type PlanEvent } from "@/lib/scenario";
 
 const CYCLES = 4; // this one and the next three
 
@@ -32,6 +32,7 @@ export async function planBaseline(workspaceId: string, home: string) {
   const starts = byPayday ? [today, ...paydays] : [today, ...Array.from({ length: CYCLES }, (_, i) => addMonths(`${today.slice(0, 7)}-01`, i + 1))];
   const cycles: Cycle[] = starts.slice(0, CYCLES).map((start, i) => ({ start, end: shiftDays(starts[i + 1], -1) }));
   const last = cycles.at(-1)!.end;
+  const span = { cycles, byPayday, today };
 
   // Only money that can actually be paid out: cards with dates are paid on their due dates instead.
   const dated: PlanCard[] = cards.filter((c) => c.bill && c.currency === home).map((c) => ({ id: c.id, name: c.name, statementDay: c.statementDay!, dueDay: c.dueDay! }));
@@ -46,7 +47,7 @@ export async function planBaseline(workspaceId: string, home: string) {
     const when = e.dueOn < today ? today : e.dueOn;
     const card = e.kind === "expense" ? dated.find((c) => c.id === e.accountId) : undefined;
     const date = card ? cardPayDate(card, when) : when;
-    if (date > last) continue;
+    if (stretchOf(span, date, Boolean(card)) < 0) continue;
     events.push({ key: e.key, name: e.name, date, kind: e.kind, amountMinor: e.amountMinor, type: e.sourceKind, sourceId: e.sourceId, dueOn: e.dueOn, late: e.dueOn < today, ...(card ? { chargedOn: when, cardName: card.name } : {}) });
   }
   for (const c of cards) {
@@ -56,7 +57,7 @@ export async function planBaseline(workspaceId: string, home: string) {
       // spent since the last bill, so it is paid with the next one
       { amount: c.bill.unbilled, date: cardPayDate({ statementDay: c.statementDay!, dueDay: c.dueDay! }, today), due: "", name: `${c.name} next bill, so far` },
     ];
-    for (const [i, b] of bills.entries()) if (b.amount > 0 && b.date <= last) events.push({ key: `card-${c.id}-${i}`, name: b.name, date: b.date, kind: "expense", amountMinor: b.amount, type: "card", sourceId: c.id, dueOn: b.due || b.date, late: Boolean(b.due) && b.due < today });
+    for (const [i, b] of bills.entries()) if (b.amount > 0 && stretchOf(span, b.date, true) >= 0) events.push({ key: `card-${c.id}-${i}`, name: b.name, date: b.date, kind: "expense", amountMinor: b.amount, type: "card", sourceId: c.id, dueOn: b.due || b.date, late: Boolean(b.due) && b.due < today });
   }
   for (const m of maturities) if (m.maturityOn <= last) events.push({ key: `fd-${m.id}`, name: `${m.name} matures`, date: m.maturityOn < today ? today : m.maturityOn, kind: "income", amountMinor: m.maturityMinor, type: "deposit", sourceId: m.id, dueOn: m.maturityOn });
   events.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));

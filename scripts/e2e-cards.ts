@@ -42,6 +42,10 @@ async function main() {
   const withCard = await safeToSpend(ws, "INR");
   const dueNow = c.bill!.dueOn < withCard.horizon;
   ok(withCard.monthly.cardDue === (dueNow ? R(4000) : 0) && withCard.monthly.onCards === R(900) && withCard.monthly.spent === 0, "this cycle counts the card bill when due, not the swipes");
+  ok(withCard.balance === R(100000) && withCard.safe === base.safe - R(7000) - withCard.cardOutflows, "money in hand is not reduced by card spending that is not due yet");
+  const ahead = await forecast(ws, "INR", 4);
+  ok(ahead.startBalance === R(100000) && ahead.rows.reduce((s, r) => s + r.committed, 0) === R(7000 + 4000 + 900), "the forecast takes each card bill once, when it is due");
+  ok((await forecast(ws, "INR", 4, { cardsUpFront: true })).startBalance === R(95100), "the wishlist still sets aside everything owed on cards");
   await createTransfer(ws, bank.id, card.id, R(4000), today);
   const paid = await safeToSpend(ws, "INR");
   ok(paid.monthly.cardDue === 0 && paid.monthly.cardPaid === R(4000) && (await listCards(ws))[0].bill!.toPay === 0, "paying the card clears the bill");
