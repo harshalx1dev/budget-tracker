@@ -1,6 +1,8 @@
-import { cardDates } from "./card";
+import { cardPayDate } from "./card";
 import { shiftDays } from "./dates";
 import { pmt } from "./schedule";
+
+export { cardPayDate };
 
 /**
  * The month planner's arithmetic. A "cycle" runs from one payday to the day before the next (the first starts
@@ -37,16 +39,15 @@ export type CycleResult = {
 
 const cycleOf = (cycles: Cycle[], date: string) => cycles.findIndex((c) => date >= c.start && date <= c.end);
 
-/** When money charged to a card on `on` actually leaves the bank: the due date of the first bill made after it. */
-export function cardPayDate(card: { statementDay: number; dueDay: number }, on: string) {
-  // the first bill date on or after `on` is the last bill date on or before a month later
-  for (let d = 0; d < 62; d++) {
-    const day = shiftDays(on, d);
-    const bill = cardDates(card.statementDay, card.dueDay, day);
-    if (bill.statementOn >= on) return bill.dueOn;
-  }
-  return on;
+/**
+ * The stretch whose money pays something. A card bill due on a payday cannot wait for that day's salary, so the
+ * stretch before it pays.
+ */
+export function stretchOf(b: Pick<Baseline, "cycles" | "byPayday" | "today">, date: string, onCard: boolean) {
+  return cycleOf(b.cycles, onCard && b.byPayday && date > b.today ? shiftDays(date, -1) : date);
 }
+
+export const eventStretch = (b: Pick<Baseline, "cycles" | "byPayday" | "today">, e: PlanEvent) => stretchOf(b, e.date, e.type === "card" || Boolean(e.chargedOn));
 
 export function applyScenario(base: Baseline, s: Scenario): CycleResult[] {
   const n = base.cycles.length;
@@ -66,7 +67,7 @@ export function applyScenario(base: Baseline, s: Scenario): CycleResult[] {
     const pay = (on: string, cycle: number, key: string, amountMinor: number, note?: string) => {
       if (!card) return spend(cycle, { key, name, amountMinor, note });
       const due = cardPayDate(card, on);
-      spend(cycleOf(base.cycles, due), { key, name, amountMinor, note: `${note ? `${note}, ` : ""}on ${card.name}` });
+      spend(stretchOf(base, due, true), { key, name, amountMinor, note: `${note ? `${note}, ` : ""}on ${card.name}` });
     };
     if (p.how === "emi" && item.emi) {
       const down = Math.min(item.emi.downMinor, total);
@@ -82,7 +83,7 @@ export function applyScenario(base: Baseline, s: Scenario): CycleResult[] {
     let income = 0, bills = 0;
     // late income that has been marked as received is in hand now, so it counts in the first stretch
     const arrived = i === 0 ? (base.missed ?? []).filter((e) => s.paid.includes(e.key)) : [];
-    for (const e of [...base.events.filter((e) => cycleOf(base.cycles, e.date) === i), ...arrived]) {
+    for (const e of [...base.events.filter((e) => eventStretch(base, e) === i), ...arrived]) {
       // something marked as paid has happened, so it cannot also be left out
       if (s.skip.includes(e.key) && !s.paid.includes(e.key)) continue;
       const amount = s.amount[e.key] ?? e.amountMinor;

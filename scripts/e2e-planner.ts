@@ -49,7 +49,7 @@ async function main() {
   const s = await safeToSpend(ws, "INR");
   ok(s.nextIncome === next, `next payday is ${next} (last day, Sunday moved back)`);
   ok(s.balance === expectedBalance, "balance is what is in the accounts");
-  ok(s.safe === s.balance - s.dueOutflows - s.goalSetAside - s.buffer, "safe to spend is balance minus dues, goals and buffer");
+  ok(s.safe === s.balance - s.dueOutflows - s.cardOutflows - s.goalSetAside - s.buffer, "safe to spend is balance minus dues, goals and buffer");
   ok(s.buffer === 500000 && s.goalSetAside > 0, "buffer and goal set-aside are counted");
 
   const f = await forecast(ws, "INR", 6);

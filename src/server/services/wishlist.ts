@@ -115,7 +115,7 @@ const HORIZON = 24;
 /** What can be bought and when, from the forecast and your rules. Plain arithmetic: no AI involved. */
 async function loadState(workspaceId: string, homeCurrency: string) {
   const [fc, [ws], sts, goals] = await Promise.all([
-    forecast(workspaceId, homeCurrency, HORIZON),
+    forecast(workspaceId, homeCurrency, HORIZON, { cardsUpFront: true }),
     db.select({ buffer: workspaces.bufferMinor, ratio: workspaces.maxEmiRatioPct, on: workspaces.autoEmi, overMinor: workspaces.autoEmiOverMinor, months: workspaces.autoEmiMonths, ratePct: workspaces.autoEmiRatePct }).from(workspaces).where(eq(workspaces.id, workspaceId)),
     safeToSpend(workspaceId, homeCurrency),
     listGoals(workspaceId),

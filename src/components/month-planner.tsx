@@ -7,7 +7,7 @@ import { saveMarksAction } from "@/app/app/commit-actions";
 import { EditDialog, useCloseWhenSaved } from "./edit-dialog";
 import { Field } from "./field";
 import { WishFilters } from "./wish-controls";
-import { applyScenario, EMPTY, marksToSave, readScenario, type Baseline, type PlanEvent, type Purchase, type Scenario } from "@/lib/scenario";
+import { applyScenario, EMPTY, eventStretch, marksToSave, readScenario, type Baseline, type PlanEvent, type Purchase, type Scenario } from "@/lib/scenario";
 import { exponent, formatMinor, toMinor } from "@/lib/money";
 import { formatDay, shiftDays } from "@/lib/dates";
 import { readView, viewWishes, type ViewItem } from "@/lib/wish-view";
@@ -150,7 +150,7 @@ export function MonthPlanner({ base, done, wishes, home, storeKey }: Props) {
   const r = results[at];
   const nextStart = shiftDays(cycle.end, 1);
   const before = base.byPayday ? `before salary on ${formatDay(nextStart)}` : `at the end of ${formatDay(cycle.end)}`;
-  const inCycle = base.events.filter((e) => e.date >= cycle.start && e.date <= cycle.end);
+  const inCycle = base.events.filter((e) => eventStretch(base, e) === at);
   const changed = Object.keys(s.buy).length + s.skip.length + Object.keys(s.amount).length + Object.keys(s.everyday).length + s.lines.length + s.paid.length > 0;
   const marks = marksToSave(base, s);
   const missed = base.missed ?? [];
@@ -185,6 +185,7 @@ export function MonthPlanner({ base, done, wishes, home, storeKey }: Props) {
           <span>{e.name}</span>
           <span className="label">
             {e.late ? `Late, was due ${formatDay(e.dueOn)}` : e.chargedOn ? `On ${e.cardName} ${formatDay(e.chargedOn)}, paid ${formatDay(e.date)}` : formatDay(e.date)}
+            {e.date > cycle.end ? ", on payday, so paid before that salary" : ""}
             {off ? ", left out" : ""}{ticked ? `, marked ${e.kind === "income" ? "received" : "paid"}, not saved yet` : ""}
           </span>
         </span>

@@ -11,7 +11,7 @@ import { listGoals } from "@/server/services/planner";
 import { getAutoEmi } from "@/server/services/wishlist";
 import { monthlyTotals, spendingByCategory, topPayees } from "@/server/services/reports";
 import { planBaseline } from "@/server/services/month-plan";
-import { applyScenario, EMPTY, type Scenario } from "@/lib/scenario";
+import { applyScenario, EMPTY, eventStretch, type Scenario } from "@/lib/scenario";
 import { thisMonth } from "@/lib/dates";
 import { clip, context, id, money, register } from "./shared";
 import { ToolError } from "./tool";
@@ -103,7 +103,7 @@ export function addReadTools(server: McpServer, auth: McpAuth) {
       incomeNotReceived: (base.missed ?? []).map((m) => ({ name: clip(m.name, 80), expected: m.date, amount: toMajor(m.amountMinor) })),
       stretches: applyScenario(base, s).map((r, i) => ({
         stretch: i, from: base.cycles[i].start, to: base.cycles[i].end, startsWith: toMajor(r.opening), comesIn: toMajor(r.income), billsAndEmis: toMajor(r.bills), dayToDay: toMajor(r.everyday),
-        planned: base.events.filter((e) => e.date >= base.cycles[i].start && e.date <= base.cycles[i].end).map((e) => ({ key: e.key, name: clip(e.name, 80), date: e.date, kind: e.kind, amount: toMajor(e.amountMinor), leftOut: s.skip.includes(e.key) })),
+        planned: base.events.filter((e) => eventStretch(base, e) === i).map((e) => ({ key: e.key, name: clip(e.name, 80), date: e.date, kind: e.kind, amount: toMajor(e.amountMinor), leftOut: s.skip.includes(e.key) })),
         whatIf: [...r.purchases, ...r.extras].map((p) => ({ name: clip(p.name, 80), costs: toMajor(p.amountMinor), note: "note" in p ? p.note : undefined })),
         leftAtEnd: toMajor(r.closing), setAside: toMajor(r.aside), state: r.state === "ok" ? "fine" : r.state === "aside" ? "dips into money set aside" : "short",
       })),

@@ -3,6 +3,7 @@ import { and, asc, eq, gte, inArray, isNull, lt, notExists, sql } from "drizzle-
 import { db, schema } from "@/server/db";
 import { listAccounts } from "@/server/services/ledger";
 import { listCards } from "@/server/services/cards";
+import { cardOutflows, cardPayDate } from "@/lib/card";
 import { listExpected } from "@/server/services/commitments";
 import { listAssets, upcomingMaturities } from "@/server/services/savings";
 import { ASSET_TYPES, isAssetType } from "@/lib/savings";
@@ -115,14 +116,24 @@ export async function safeToSpend(workspaceId: string, homeCurrency: string) {
     db.select({ buffer: workspaces.bufferMinor }).from(workspaces).where(eq(workspaces.id, workspaceId)),
     listCards(workspaceId),
   ]);
-  const balance = accts.filter((a) => a.currency === homeCurrency && !isAssetType(a.type)).reduce((s, a) => s + a.balanceMinor, 0);
+  // A card with bill and due days is paid by its bills, each out of the salary that has to cover it, so what it owes
+  // is not taken off the money in hand all at once.
+  const billed = datedCards(cards, homeCurrency);
+  const billedIds = new Set(billed.map((c) => c.id));
+  const balance = accts.filter((a) => a.currency === homeCurrency && !isAssetType(a.type) && (!billedIds.has(a.id) || a.balanceMinor > 0)).reduce((s, a) => s + a.balanceMinor, 0);
   // A bill that is late is still owed, so unpaid expenses count however old; income only counts from today.
   const unpaid = expected.filter((e) => e.status !== "paid" && (e.kind === "expense" || e.dueOn >= today));
   const nextIncome = unpaid.filter((e) => e.kind === "income").map((e) => e.dueOn).sort()[0] ?? null;
   // Without a known payday the horizon is the end of this month.
   const horizon = nextIncome ?? shiftDays(monthEnd(today.slice(0, 7)), 1);
-  const due = unpaid.filter((e) => e.kind === "expense" && e.dueOn < horizon);
+  // A subscription charged to such a card is paid through the card's bill, not out of this salary directly.
+  const due = unpaid.filter((e) => e.kind === "expense" && e.dueOn < horizon && !(e.accountId && billedIds.has(e.accountId)));
   const dueOutflows = due.reduce((s, e) => s + e.amountMinor, 0);
+  const charges = unpaid.filter((e) => e.kind === "expense").map((e) => ({ accountId: e.accountId, on: e.dueOn, amountMinor: e.amountMinor }));
+  const cardLines = cardOutflows(billed, charges, today);
+  // A card bill due on payday cannot wait for that salary, so the money in hand now has to cover it.
+  const cardDue = cardLines.filter((l) => (nextIncome ? l.dueOn <= horizon : l.dueOn < horizon));
+  const cardOutflowTotal = cardDue.reduce((s, c) => s + c.amountMinor, 0);
   // The cycle began on the last payday that actually arrived; without one it is the calendar month.
   const lastPay = expected.filter((e) => e.kind === "income" && e.status === "paid" && e.dueOn <= shiftDays(today, 5)).map((e) => e.dueOn).sort().at(-1) ?? null;
   const cycleStart = lastPay ? await paidOn(workspaceId, expected, lastPay) : `${today.slice(0, 7)}-01`;
@@ -136,23 +147,25 @@ export async function safeToSpend(workspaceId: string, homeCurrency: string) {
     addedThisMonth: g.accountId ? (movedIn.find((m) => m.accountId === g.accountId)?.n ?? 0) : g.contributedThisMonth,
   })));
   const goalSetAside = holds.fromAccounts;
-  const calc = computeSafeToSpend({ balance, dueOutflows, goalSetAside, buffer: ws.buffer, days: daysBetween(today, horizon) });
-  // Cards with known dates are counted when their bill is paid, as the salary that pays it sees it.
-  const billed = cards.filter((c) => c.bill && c.currency === homeCurrency);
-  const billedIds = new Set(billed.map((c) => c.id));
-  const cardDue = billed.filter((c) => c.bill!.toPay > 0 && c.bill!.dueOn < horizon).map((c) => ({ name: `${c.name} bill`, amountMinor: c.bill!.toPay, dueOn: c.bill!.dueOn }));
-  const cardDueTotal = cardDue.reduce((s, c) => s + c.amountMinor, 0);
-  // A subscription charged to such a card is paid through the card's bill, not out of this salary directly.
-  const billsDue = due.filter((e) => !(e.accountId && billedIds.has(e.accountId)));
-  const billsDueTotal = billsDue.reduce((s, e) => s + e.amountMinor, 0);
+  const calc = computeSafeToSpend({ balance, dueOutflows: dueOutflows + cardOutflowTotal, goalSetAside, buffer: ws.buffer, days: daysBetween(today, horizon) });
   const flow = await cycleFlow(workspaceId, homeCurrency, cycleStart, today, billedIds);
+  const unbilled = billed.reduce((s, c) => s + c.bill.unbilled, 0);
+  const unbilledNow = billed.reduce((s, c) => {
+    const on = cardPayDate(c, today);
+    return s + ((nextIncome ? on <= horizon : on < horizon) ? c.bill.unbilled : 0);
+  }, 0);
   const monthly = {
-    cycleStart, fromPayday: lastPay !== null, ...flow, goalSetAside: holds.fromCycle, billsDue: billsDueTotal, cardDue: cardDueTotal,
-    onCards: billed.reduce((s, c) => s + c.bill!.unbilled, 0),
-    due: [...billsDue.map((e) => ({ name: e.name, amountMinor: e.amountMinor, dueOn: e.dueOn })), ...cardDue],
-    ...computeMonthlySafe({ income: flow.income, spent: flow.spent + flow.cardPaid, saved: flow.saved, dueOutflows: billsDueTotal + cardDueTotal, goalSetAside: holds.fromCycle, accountSafe: calc.safe, days: calc.days }),
+    cycleStart, fromPayday: lastPay !== null, ...flow, goalSetAside: holds.fromCycle, billsDue: dueOutflows, cardDue: cardOutflowTotal,
+    onCards: unbilled, onCardsLater: unbilled - unbilledNow,
+    due: [...due.map((e) => ({ name: e.name, amountMinor: e.amountMinor, dueOn: e.dueOn })), ...cardDue],
+    ...computeMonthlySafe({ income: flow.income, spent: flow.spent + flow.cardPaid, saved: flow.saved, dueOutflows: dueOutflows + cardOutflowTotal, goalSetAside: holds.fromCycle, accountSafe: calc.safe, days: calc.days }),
   };
-  return { balance, dueOutflows, due, goalSetAside, buffer: ws.buffer, nextIncome, horizon, incomeKnown: nextIncome !== null, monthly, ...calc };
+  return { balance, dueOutflows, cardOutflows: cardOutflowTotal, due, goalSetAside, buffer: ws.buffer, nextIncome, horizon, incomeKnown: nextIncome !== null, monthly, ...calc };
+}
+
+/** Cards in the home currency whose bill and due days are known, ready for working out what they take and when. */
+function datedCards(cards: Awaited<ReturnType<typeof listCards>>, home: string) {
+  return cards.flatMap((c) => (c.bill && c.currency === home ? [{ id: c.id, name: c.name, statementDay: c.statementDay!, dueDay: c.dueDay!, bill: c.bill }] : []));
 }
 
 /** The date the money for a paid payday really landed, which can be a day or two off the planned date. */
@@ -181,15 +194,21 @@ async function cycleFlow(workspaceId: string, home: string, from: string, to: st
 
 /* ---------- forecast ---------- */
 
-export async function forecast(workspaceId: string, homeCurrency: string, count = 6) {
+/**
+ * Where each calendar month ends. Money owed on a dated card leaves in the month its bill is due; with
+ * `cardsUpFront` it is all taken off from the start, for judging whether something new can be afforded.
+ */
+export async function forecast(workspaceId: string, homeCurrency: string, count = 6, { cardsUpFront = false } = {}) {
   const today = todayISO();
   const thisYM = today.slice(0, 7);
   const yms: string[] = [thisYM];
   for (let i = 1; i < count; i++) yms.push(nextMonth(yms[i - 1]));
   const endDate = monthEnd(yms.at(-1)!);
 
-  const [accts, expectedAll, status, maturities] = await Promise.all([listAccounts(workspaceId), listExpected(workspaceId, shiftDays(today, -45), endDate), budgetStatus(workspaceId, thisYM), upcomingMaturities(workspaceId, today, endDate)]);
-  const startBalance = accts.filter((a) => a.currency === homeCurrency && !isAssetType(a.type)).reduce((s, a) => s + a.balanceMinor, 0);
+  const [accts, expectedAll, status, maturities, cards] = await Promise.all([listAccounts(workspaceId), listExpected(workspaceId, shiftDays(today, -45), endDate), budgetStatus(workspaceId, thisYM), upcomingMaturities(workspaceId, today, endDate), listCards(workspaceId)]);
+  const billed = cardsUpFront ? [] : datedCards(cards, homeCurrency);
+  const billedIds = new Set(billed.map((c) => c.id));
+  const startBalance = accts.filter((a) => a.currency === homeCurrency && !isAssetType(a.type) && (!billedIds.has(a.id) || a.balanceMinor > 0)).reduce((s, a) => s + a.balanceMinor, 0);
   // Bills that are late still have to be paid, so they fall in this month.
   const expected = expectedAll.filter((e) => e.status !== "paid" && (e.kind === "expense" || e.dueOn >= today)).map((e) => (e.dueOn < today ? { ...e, dueOn: today } : e));
 
@@ -217,12 +236,15 @@ export async function forecast(workspaceId: string, homeCurrency: string, count 
   });
   const unbudgetedAvg = beyondBills(average, billsByMonth);
 
+  const cardLines = cardOutflows(billed, expected.filter((e) => e.kind === "expense").map((e) => ({ accountId: e.accountId, on: e.dueOn, amountMinor: e.amountMinor })), today)
+    .map((l) => ({ ...l, dueOn: l.dueOn < today ? today : l.dueOn }));
   const dim = new Date(Date.UTC(+thisYM.slice(0, 4), +thisYM.slice(5, 7), 0)).getUTCDate();
   const months: ForecastMonth[] = yms.map((ym, i) => {
     const inMonth = expected.filter((e) => e.dueOn.slice(0, 7) === ym);
     // Fixed deposits paying out this month come back as money you can spend.
     const income = inMonth.filter((e) => e.kind === "income").reduce((s, e) => s + e.amountMinor, 0) + maturities.filter((m) => m.maturityOn.slice(0, 7) === ym).reduce((s, m) => s + m.maturityMinor, 0);
-    const committed = inMonth.filter((e) => e.kind === "expense").reduce((s, e) => s + e.amountMinor, 0);
+    const committed = inMonth.filter((e) => e.kind === "expense" && !(e.accountId && billedIds.has(e.accountId))).reduce((s, e) => s + e.amountMinor, 0)
+      + cardLines.filter((l) => l.dueOn.slice(0, 7) === ym).reduce((s, l) => s + l.amountMinor, 0);
     const committedIn = (cat: string) => inMonth.filter((e) => e.kind === "expense" && e.categoryId === cat).reduce((s, e) => s + e.amountMinor, 0);
     const variable = variableSpend({
       budgeted: status.map((b) => ({ limitAvailable: i === 0 ? b.available : b.limit, committed: committedIn(b.categoryId), spentSoFar: i === 0 ? b.spent : 0 })),
