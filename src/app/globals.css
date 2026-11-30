@@ -147,12 +147,10 @@
 @keyframes pop { from { opacity: 0; transform: translateY(-8px) scale(0.98); } }
 
 /* ───────── figures, tables ───────── */
-.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap-columns); }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap-columns); }
 .stats .stat { grid-column: span 1; }
-.stats .stat[data-tone] { grid-column: span 2; }
 .stats .stat:not(.stat--hero) .figure { font-size: clamp(1.2rem, 1.9vw, 1.55rem); overflow-wrap: anywhere; }
-@media (max-width: 60rem) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .stats .stat[data-tone] { grid-column: span 1; } }
-@media (max-width: 30rem) { .stats { grid-template-columns: minmax(0, 1fr); } .stats .stat, .stats .stat[data-tone], .stats .stat.stat--hero { grid-column: auto; } }
+@media (max-width: 40rem) { .stats { grid-template-columns: minmax(0, 1fr); } .stats .stat, .stats .stat.stat--hero { grid-column: auto; } }
 .stat { position: relative; padding: var(--space-lg); display: grid; align-content: start; transition: transform var(--dur-short) var(--ease-out), box-shadow var(--dur-short) var(--ease-out); }
 .stat:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); }
 .stat__top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
@@ -162,7 +160,7 @@
 .stat[data-tone="in"] .stat__icon { background: color-mix(in oklab, var(--color-success) 14%, transparent); color: var(--color-success); }
 .stat[data-tone="out"] .stat__icon { background: var(--color-brass-soft); color: var(--color-brass-ink); }
 .stats .stat.stat--hero { padding: var(--space-xl) var(--space-lg); }
-@media (min-width: 30.01rem) { .stats .stat.stat--hero { grid-column: span 2; } }
+@media (min-width: 40.01rem) { .stats .stat.stat--hero { grid-column: 1 / -1; } }
 .stat--hero .figure { font-size: clamp(2.25rem, 5vw, 3rem); color: #fff; }
 .stat--hero .stat__icon { background: rgb(255 255 255 / 0.08); color: var(--color-glint); box-shadow: inset 0 0 0 1px var(--color-side-rule); }
 .stat--hero::before { content: ""; position: absolute; z-index: -1; right: -120px; top: -140px; width: 380px; height: 380px; border-radius: 50%; background: repeating-radial-gradient(circle, transparent 0 8px, color-mix(in srgb, var(--color-glint) 16%, transparent) 8px 9px); mask-image: radial-gradient(circle, #000 10%, transparent 70%); }
@@ -660,4 +658,25 @@ nav.seg .seg__opt { text-transform: none; }
 .plan__opts { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: var(--space-md); }
 .plan__opts .field { min-width: 11rem; }
 @media (max-width: 40rem) { .plan__opts { display: grid; grid-template-columns: minmax(0, 1fr); } }
+.card-row__limit { display: grid; gap: var(--space-2xs); }
+.card-row__limit [data-bad] { color: var(--color-error); }
+.plan__tick { display: grid; justify-self: center; align-self: center; }
+.plan__head .sect { margin: 0; }
+.lines--invest .lines__what { display: grid; gap: var(--space-3xs); }
 
+/* bills on a phone: each one stacks, so the button is never off the side */
+@media (max-width: 40rem) {
+  .ledger--due, .ledger--due tbody { display: block; width: 100%; }
+  .ledger--due thead { display: none; }
+  .ledger--due tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "what sum" "due status" "act act"; gap: var(--space-2xs) var(--space-md); padding: var(--space-md); border-top: var(--rule-hair) solid var(--color-rule); }
+  .ledger--due tr:first-child { border-top: 0; }
+  .ledger--due td { display: block; padding: 0; border: 0; min-width: 0; }
+  .ledger--due td:nth-child(1) { grid-area: due; color: var(--color-muted); }
+  .ledger--due td:nth-child(2) { grid-area: what; font-weight: 500; overflow-wrap: anywhere; }
+  .ledger--due td:nth-child(3) { grid-area: sum; }
+  .ledger--due td:nth-child(4) { grid-area: status; text-align: right; }
+  .ledger--due td:nth-child(5) { grid-area: act; }
+  .ledger--due td:nth-child(5):empty { display: none; }
+}
+/* a row with a long explanation: on a phone the amount goes underneath so the words have room */
+@media (max-width: 48rem) { .plan__row--long { grid-template-columns: 44px minmax(0, 1fr); } .plan__row--long > .plan__amount { grid-column: 2; max-width: 10rem; } }

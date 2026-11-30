@@ -46,3 +46,13 @@ export const netWorth = (p: { liquidMinor: number; assetsMinor: number; liabilit
 /** Accounts a purchase can be paid from, bank first, then wallet, cash and cards. */
 export const spendingAccounts = (accounts: { id: string; name: string; type: string; currency: string }[], home: string) =>
   ["bank", "wallet", "cash", "card"].flatMap((t) => accounts.filter((a) => a.type === t && a.currency === home)).map(({ id, name }) => ({ id, name }));
+
+/** Money in hand (bank, cash and wallets) and what is owed on credit cards, kept apart so neither hides the other. */
+export function inHand(accounts: { type: string; currency: string; balanceMinor: number }[], home: string) {
+  const mine = accounts.filter((a) => a.currency === home && !isAssetType(a.type));
+  return {
+    money: mine.filter((a) => a.type !== "card").reduce((s, a) => s + a.balanceMinor, 0),
+    owedOnCards: mine.filter((a) => a.type === "card").reduce((s, a) => s + Math.max(0, -a.balanceMinor), 0),
+  };
+}
+

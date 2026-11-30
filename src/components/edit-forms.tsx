@@ -14,7 +14,7 @@ function Foot({ s, pending }: { s: EditState; pending: boolean }) {
   );
 }
 
-export function AccountEditForm({ account }: { account: { id: string; name: string; type: string; aliases: string; balance: string; saving: boolean } }) {
+export function AccountEditForm({ account }: { account: { id: string; name: string; type: string; aliases: string; balance: string; saving: boolean; limit?: string } }) {
   const [s, action, pending] = useActionState<EditState, FormData>(updateAccountAction, {});
   useCloseWhenSaved(s);
   const card = account.type === "card";
@@ -26,6 +26,7 @@ export function AccountEditForm({ account }: { account: { id: string; name: stri
         <input name="balance" inputMode="decimal" defaultValue={account.balance} className="input" />
       </Field>
       {!account.saving && <Field label="Quick-add words" hint="Words that send a quick-add entry to this account, such as upi or gpay."><input name="aliases" maxLength={120} defaultValue={account.aliases} className="input" /></Field>}
+      {card && <Field label="Credit limit" hint="The most the card lets you owe. Leave empty to stop tracking it."><input name="limit" inputMode="decimal" defaultValue={account.limit} className="input" /></Field>}
       <Foot s={s} pending={pending} />
     </form>
   );

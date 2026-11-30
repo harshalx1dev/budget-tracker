@@ -6,7 +6,7 @@ import { db, schema } from "@/server/db";
 import { createAccount, deleteTransaction, listAccounts, listCategories, renameCategory, updateAccount, updateTransaction } from "@/server/services/ledger";
 import { addCategory, addRule, categorize, deleteCategory, deleteRule, reconcileCash } from "@/server/services/capture";
 import { convertToTransfer, createTransfer } from "@/server/services/transfers";
-import { setCardCycle } from "@/server/services/cards";
+import { setCardCycle, setCardLimit } from "@/server/services/cards";
 import { addRevision, archiveLoan, archiveRule, autoMatch, createLoan, createRule, deleteRevision, markPaid, updateLoan, updateRule, type NewLoan, type NewRule } from "@/server/services/commitments";
 import { addContribution, addGoal, archiveGoal, deleteBudget, setBudget, setBuffer, updateGoal } from "@/server/services/planner";
 import { addLink, chooseLink, deleteLink, deleteWish, getAutoEmi, recordPurchase, setAutoEmi, setMaxEmiRatio, setWishStatus, updateWish } from "@/server/services/wishlist";
@@ -114,23 +114,25 @@ export function addWriteTools(server: McpServer, auth: McpAuth) {
   tool({
     name: "add_account", title: "Add an account", scope: "write",
     description: "Add a cash, bank, card or wallet account. balance is what it holds now; on a card, what is owed. Savings and investments use add_investment.",
-    input: { name: name(40), type: z.enum(["cash", "bank", "card", "wallet"]), balance: zeroOrMore.optional(), currency: z.enum(CURRENCIES).optional(), words: z.array(name(20)).max(8).optional(), billDay: dayNo.optional(), dueDay: dayNo.optional() },
+    input: { name: name(40), type: z.enum(["cash", "bank", "card", "wallet"]), balance: zeroOrMore.optional(), currency: z.enum(CURRENCIES).optional(), words: z.array(name(20)).max(8).optional(), billDay: dayNo.optional(), dueDay: dayNo.optional(), limit: money.optional() },
   }, async (a) => {
     if ((await listAccounts(ws)).some((x) => x.name.toLowerCase() === a.name.toLowerCase())) throw new ToolError("An account with that name already exists");
     const card = a.type === "card";
     if (card && (a.billDay === undefined) !== (a.dueDay === undefined)) throw new ToolError("Give both billDay and dueDay, or neither");
     const cur = a.currency ?? home;
     const opening = toMinor(a.balance ?? 0, cur);
-    await createAccount(ws, { name: a.name, type: a.type, currency: cur, openingBalanceMinor: card && opening ? -opening : opening, aliases: (a.words ?? []).map((w) => w.toLowerCase()), statementDay: card ? a.billDay ?? null : null, dueDay: card ? a.dueDay ?? null : null });
+    await createAccount(ws, { name: a.name, type: a.type, currency: cur, openingBalanceMinor: card && opening ? -opening : opening, aliases: (a.words ?? []).map((w) => w.toLowerCase()), statementDay: card ? a.billDay ?? null : null, dueDay: card ? a.dueDay ?? null : null, creditLimitMinor: card && a.limit ? toMinor(a.limit, cur) : null });
     return { added: true, name: a.name };
   });
 
-  tool({ name: "update_account", title: "Edit an account", scope: "edit", input: { account: name(60), ...optional({ newName: name(40), balance: z.number().min(-1e9).max(1e9), words: z.array(name(20)).max(12) }) },
-    description: "Rename an account, set its quick-add words, or correct its balance (on a card, what is owed). No entry is created by a balance correction." },
+  tool({ name: "update_account", title: "Edit an account", scope: "edit", input: { account: name(60), ...optional({ newName: name(40), balance: z.number().min(-1e9).max(1e9), words: z.array(name(20)).max(12), limit: zeroOrMore }) },
+    description: "Rename an account, set its quick-add words, correct its balance (on a card, what is owed), or set a card's credit limit (0 removes it). No entry is created by a balance correction." },
   async (a) => {
     const acct = await account(a.account);
+    if (a.limit !== undefined && acct.type !== "card") throw new ToolError("Only a credit card has a limit");
     const balanceMinor = a.balance === undefined ? null : Math.sign(a.balance) * toMinor(Math.abs(a.balance), acct.currency);
     await updateAccount(ws, acct.id, { name: a.newName ?? acct.name, aliases: a.words?.map((w) => w.toLowerCase()) ?? acct.aliases, balanceMinor });
+    if (a.limit !== undefined) await setCardLimit(ws, acct.id, a.limit ? toMinor(a.limit, acct.currency) : null);
     return { updated: true };
   });
 
@@ -140,9 +142,9 @@ export function addWriteTools(server: McpServer, auth: McpAuth) {
 
   /* ---------------- recurring, loans, payments ---------------- */
 
-  tool({ name: "mark_paid", title: "Mark a planned payment paid or received", scope: "write", input: { sourceKind: z.enum(["loan", "rule"]), sourceId: id, dueOn: day },
-    description: "Records the entry for one planned bill, EMI, SIP or income. Take sourceKind, sourceId and dueOn from list_commitments." },
-  async (a) => { await markPaid(ws, a.sourceKind, a.sourceId, realDate(a.dueOn)); return { recorded: true }; });
+  tool({ name: "mark_paid", title: "Mark a planned payment paid or received", scope: "write", input: { sourceKind: z.enum(["loan", "rule"]), sourceId: id, dueOn: day, amount: money.optional() },
+    description: "Records the entry for one planned bill, EMI, SIP or income. Take sourceKind, sourceId and dueOn from list_commitments. Give amount only if what was paid differs from the plan." },
+  async (a) => { await markPaid(ws, a.sourceKind, a.sourceId, realDate(a.dueOn), a.amount === undefined ? undefined : toMinor(a.amount)); return { recorded: true }; });
 
   const ruleFields = {
     name: name(60), kind, amount: money, startOn: day, frequency: z.enum(["weekly", "monthly", "yearly"]), every: z.number().int().min(1).max(60), endOn: text(10), times: z.number().int().min(0).max(600),

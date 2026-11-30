@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireWorkspace } from "@/server/session";
 import { renameCategory, updateAccount, updateTransaction } from "@/server/services/ledger";
+import { setCardLimit } from "@/server/services/cards";
 import { autoMatch } from "@/server/services/commitments";
 import { toMinor } from "@/lib/money";
 
@@ -21,6 +22,10 @@ export async function updateAccountAction(_: EditState, fd: FormData): Promise<E
   const raw = String(fd.get("balance") ?? "").trim();
   const entered = raw === "" ? null : amount(raw.replace(/^-/, ""), workspace.homeCurrency);
   if (raw !== "" && entered === null) return { error: "Enter the amount as a number" };
+  // only the card form sends a limit; empty removes it
+  const limitRaw = fd.has("limit") ? String(fd.get("limit")).trim() : null;
+  const limit = limitRaw ? amount(limitRaw, workspace.homeCurrency) : null;
+  if (limitRaw && !limit) return { error: "Enter the limit as an amount above zero, or leave it empty" };
   try {
     await updateAccount(workspace.id, String(fd.get("id") ?? ""), {
       name,
@@ -28,6 +33,7 @@ export async function updateAccountAction(_: EditState, fd: FormData): Promise<E
       // an overdrawn account can be typed with a minus sign; a card's figure is what is owed
       balanceMinor: entered === null ? null : raw.startsWith("-") ? -entered : entered,
     });
+    if (limitRaw !== null) await setCardLimit(workspace.id, String(fd.get("id") ?? ""), limit);
     refresh();
     return { message: "Saved" };
   } catch (e) { return fail(e); }

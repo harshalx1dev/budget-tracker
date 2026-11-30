@@ -8,7 +8,7 @@ import type { safeToSpend } from "@/server/services/planner";
 type Sts = Awaited<ReturnType<typeof safeToSpend>>;
 
 /** What is free to spend, as a plain sentence. Never shows a negative number: it says what is missing instead. */
-export function FreeToSpend({ sts, home }: { sts: Sts; home: string }) {
+export function FreeToSpend({ sts, home, inHandMinor }: { sts: Sts; home: string; inHandMinor: number }) {
   const whole = (v: number) => formatMinor(v, home, { whole: true });
   const until = sts.incomeKnown && sts.nextIncome ? `payday on ${formatDay(sts.nextIncome)}` : "the month ends";
   const view = (safe: number, perDay: number, of: number, basis: string) => (
@@ -24,16 +24,21 @@ export function FreeToSpend({ sts, home }: { sts: Sts; home: string }) {
     </div>
   );
   const m = sts.monthly;
+  // Cards without bill dates (or in credit) are the only difference from what is in bank and cash: say so.
+  const cards = sts.balance - inHandMinor;
+  const fromAccounts = cards === 0 ? `From the ${whole(inHandMinor)} in bank and cash.`
+    : cards < 0 ? `From ${whole(inHandMinor)} in bank and cash, less ${whole(-cards)} owed on cards without bill dates.`
+    : `From ${whole(inHandMinor)} in bank and cash, plus ${whole(cards)} in credit on cards.`;
   return (
     <SafeSwitch
       monthLabel={m.fromPayday ? "Since payday" : "This month"}
       month={view(m.safe, m.perDay, m.income, m.income === 0 ? `No money received since ${formatDay(m.cycleStart)}.` : m.capped ? "Limited by what your accounts hold." : `From the ${whole(m.income)} received since ${formatDay(m.cycleStart)}.`)}
-      accounts={view(sts.safe, sts.perDay, sts.balance, `From the ${whole(sts.balance)} in your accounts.`)}
+      accounts={view(sts.safe, sts.perDay, sts.balance, fromAccounts)}
     />
   );
 }
 
-export function FreeToSpendWorking({ sts, home }: { sts: Sts; home: string }) {
+export function FreeToSpendWorking({ sts, home, inHandMinor }: { sts: Sts; home: string; inHandMinor: number }) {
   const table = (title: string, rows: [string, number][]) => (
     <table className="ledger">
       <thead><tr><th>{title}</th><th className="num">Amount</th></tr></thead>
@@ -48,7 +53,7 @@ export function FreeToSpendWorking({ sts, home }: { sts: Sts; home: string }) {
       <summary className="btn btn--secondary">How is this worked out?</summary>
       <div className="stack-sm">
         <div className="well table-wrap">{table(m.fromPayday ? "Since payday" : "This month", [["Money received", m.income], ["Already spent", -m.spent], ...cardRow("Card bills paid", m.cardPaid), ["Moved to savings", -m.saved], ["Bills and EMIs still to pay", -m.billsDue], ...cardRow("Card bills to pay", m.cardDue), ["Saving for goals", -m.goalSetAside]])}</div>
-        <div className="well table-wrap">{table("All my money", [["In your accounts", sts.balance], ["Bills and EMIs still to pay", -sts.dueOutflows], ...cardRow("Card bills to pay", sts.cardOutflows), ["Saving for goals", -sts.goalSetAside], ["Kept aside", -sts.buffer]])}</div>
+        <div className="well table-wrap">{table("All my money", [["In bank and cash", inHandMinor], ...cardRow(sts.balance < inHandMinor ? "Owed on cards without bill dates" : "In credit on cards", inHandMinor - sts.balance), ["Bills and EMIs still to pay", -sts.dueOutflows], ...cardRow("Card bills to pay", sts.cardOutflows), ["Saving for goals", -sts.goalSetAside], ["Kept aside", -sts.buffer]])}</div>
         {m.due.length > 0 && <p className="label">Still to pay: {m.due.map((d) => `${d.name} ${formatMinor(d.amountMinor, home)} ${d.dueOn < todayISO() ? "overdue since" : "on"} ${formatDay(d.dueOn)}`).join(", ")}.</p>}
         {m.onCardsLater > 0 && <p className="label">{formatMinor(m.onCardsLater, home)} spent on cards is paid by a later salary, so it is not taken off here.</p>}
         <p className="label">Goals marked Flexible only count once you actually put money aside. {<Link href="/app/plan/goals" className="link">Change goals</Link>}</p>

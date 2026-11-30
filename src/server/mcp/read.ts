@@ -58,8 +58,8 @@ export function addReadTools(server: McpServer, auth: McpAuth) {
       return (await listGoals(ws)).map((g) => ({ id: g.id, name: clip(g.name, 80), target: toMajor(g.targetMinor), saved: toMajor(g.saved), targetDate: g.targetDate, fixed: g.fixed, neededPerMonth: g.requiredMonthly === null ? null : toMajor(g.requiredMonthly), putAsideThisMonth: toMajor(g.contributedThisMonth), trackedBy: n.account(g.accountId) }));
     });
 
-  tool({ name: "list_cards", title: "Credit cards and bills", scope: "read", input: {}, description: "Each credit card's bill and due days, and what is to be paid." },
-    async () => (await listCards(ws)).map((c) => ({ name: c.name, billDay: c.statementDay, dueDay: c.dueDay, bill: c.bill ? { billedOn: c.bill.statementOn, dueOn: c.bill.dueOn, toPay: toMajor(c.bill.toPay, c.currency), spentSinceBill: toMajor(c.bill.unbilled, c.currency), overdue: c.bill.overdue } : null })));
+  tool({ name: "list_cards", title: "Credit cards and bills", scope: "read", input: {}, description: "Each credit card's bill and due days, what is to be paid, and its limit with what is still available." },
+    async () => (await listCards(ws)).map((c) => ({ name: c.name, billDay: c.statementDay, dueDay: c.dueDay, owed: toMajor(c.usedMinor, c.currency), limit: c.limitMinor === null ? null : toMajor(c.limitMinor, c.currency), available: c.limitMinor === null ? null : toMajor(c.limitMinor - c.usedMinor, c.currency), bill: c.bill ? { billedOn: c.bill.statementOn, dueOn: c.bill.dueOn, toPay: toMajor(c.bill.toPay, c.currency), spentSinceBill: toMajor(c.bill.unbilled, c.currency), overdue: c.bill.overdue } : null })));
 
   tool({ name: "list_category_rules", title: "Auto-category rules", scope: "read", input: {}, description: "Rules that file entries into a category by payee text, with ids." },
     async () => (await listRules(ws)).map((r) => ({ id: r.id, text: clip(r.pattern, 80), category: r.category, learned: r.source === "learned" })));

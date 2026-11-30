@@ -5,13 +5,15 @@ import { CardSection } from "@/components/card-section";
 import { listCards } from "@/server/services/cards";
 import Link from "next/link";
 import { PageSkeleton } from "@/components/page-skeleton";
-import { ArchiveButton, LoanForm, MarkPaidButton, MatchNowButton, RecurringForm } from "@/components/commit-forms";
+import { ArchiveButton, LoanForm, MatchNowButton, RecurringForm } from "@/components/commit-forms";
+import { ComingUp } from "@/components/coming-up";
+import { monthEnd } from "@/lib/planner";
 import { requireWorkspace } from "@/server/session";
 import { listAccounts, listCategories } from "@/server/services/ledger";
 import { getLoan, listExpected, listLoans, listRecurring, loanSchedule } from "@/server/services/commitments";
 import { formatMinor } from "@/lib/money";
 import { isAssetType } from "@/lib/savings";
-import { formatDay, formatDayYear, shiftDays, todayISO } from "@/lib/dates";
+import { addMonths, formatDay, formatDayYear, shiftDays, todayISO } from "@/lib/dates";
 
 export const metadata = { title: "Bills & EMIs" };
 
@@ -23,7 +25,7 @@ async function CommitmentsLoader() {
   const today = todayISO();
   const [accounts, categories, loans, allRules, allExpected] = await Promise.all([
     listAccounts(workspace.id), listCategories(workspace.id), listLoans(workspace.id), listRecurring(workspace.id),
-    listExpected(workspace.id, shiftDays(today, -45), shiftDays(today, 60)),
+    listExpected(workspace.id, shiftDays(today, -45), monthEnd(addMonths(`${today.slice(0, 7)}-01`, 3).slice(0, 7))),
   ]);
   // Income lives with the accounts; this page is about money going out.
   const rules = allRules.filter((r) => r.kind === "expense");
@@ -54,25 +56,7 @@ async function CommitmentsLoader() {
         {expected.length === 0 ? (
           <div className="well empty"><h3>Nothing planned yet</h3><p>Add an EMI or a regular payment below and it shows up here.</p></div>
         ) : (
-          <div className="well table-wrap">
-            <table className="ledger">
-              <thead><tr><th>Due</th><th>What</th><th className="num">Amount</th><th>Status</th><th><span className="visually-hidden">Action</span></th></tr></thead>
-              <tbody>
-                {expected.map((e) => (
-                  <tr key={e.key}>
-                    <td>{formatDay(e.dueOn)}</td>
-                    <td>{e.name}</td>
-                    <td className="num amt" data-kind={e.kind}>{formatMinor(e.kind === "income" ? e.amountMinor : -e.amountMinor, home, { sign: true })}</td>
-                    <td>
-                      {e.status === "paid" ? <>Paid{e.actualMinor !== null && e.actualMinor !== e.amountMinor ? <span className="label"> {formatMinor(e.actualMinor, home)} against {formatMinor(e.amountMinor, home)}, </span> : null}{e.sourceKind === "loan" && e.actualMinor !== null && e.actualMinor !== e.amountMinor ? <Link href={`/app/plan/commitments/loans/${e.sourceId}`} className="link">Revise the EMI</Link> : null}</>
-                        : e.status === "overdue" ? <span className="error">Overdue</span> : "Upcoming"}
-                    </td>
-                    <td>{e.status !== "paid" ? <MarkPaidButton sourceKind={e.sourceKind} sourceId={e.sourceId} dueOn={e.dueOn} /> : null}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ComingUp rows={expected} today={today} home={home} />
         )}
       </section>
 
