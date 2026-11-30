@@ -1,20 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { beyondBills, budgetAvailable, computeMonthlySafe, computeSafeToSpend, goalHolds, goalProgress, monthEnd, monthsBetween, projectForecast, variableSpend } from "./planner";
+import { budgetAvailable, computeMonthlySafe, computeSafeToSpend, goalHolds, goalProgress, monthEnd, monthsBetween, projectForecast, variableSpend } from "./planner";
 
 test("monthly safe to spend: this cycle's money, never more than the accounts hold", () => {
   const base = { income: 78000, spent: 57817, saved: 10000, dueOutflows: 2000, goalSetAside: 0, accountSafe: 74263, days: 4 };
   assert.deepEqual(computeMonthlySafe(base), { safe: 8183, capped: false, perDay: 2045 });
   assert.deepEqual(computeMonthlySafe({ ...base, accountSafe: 5000 }), { safe: 5000, capped: true, perDay: 1250 });
   assert.equal(computeMonthlySafe({ ...base, income: 0 }).perDay, 0);
-});
-
-test("forecast: a bill already in the plan is not counted again from history", () => {
-  const average = new Map<string | null, number>([["rent", 24000], ["emi", 10000], ["food", 5000], [null, 1200]]);
-  const month = new Map<string | null, number>([["rent", 24000], ["emi", 18000]]);
-  const withYearly = new Map<string | null, number>([...month, ["food", 99000]]);
-  assert.equal(beyondBills(average, [month, withYearly, month]), 6200);
-  assert.equal(beyondBills(average, []), 40200);
 });
 
 test("goals hold money back only when fixed, or when it has actually been put aside", () => {
@@ -48,13 +40,9 @@ test("forecast: balances roll forward month by month", () => {
   assert.deepEqual(rows.map((r) => [r.start, r.end]), [[100000, 250000], [250000, 400000]]);
 });
 
-test("variable spend: budget headroom for budgeted categories, scaled average for the rest", () => {
-  const v = variableSpend({
-    budgeted: [{ limitAvailable: 10000, committed: 2000, spentSoFar: 3000 }, { limitAvailable: 5000, committed: 0, spentSoFar: 9000 }],
-    unbudgetedAvg: 6000,
-    fractionLeft: 0.5,
-  });
-  assert.equal(v, 5000 + 0 + 3000); // overspent budget contributes nothing, not a negative
+test("variable spend: only what is left of the budgets, never a guess", () => {
+  assert.equal(variableSpend([{ limitAvailable: 10000, committed: 2000, spentSoFar: 3000 }, { limitAvailable: 5000, committed: 0, spentSoFar: 9000 }]), 5000);
+  assert.equal(variableSpend([]), 0); // overspent or missing budgets add nothing
 });
 
 test("safe to spend: breakdown, per day, and never a negative per-day figure", () => {

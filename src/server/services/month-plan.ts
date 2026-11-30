@@ -84,6 +84,6 @@ export async function planBaseline(workspaceId: string, home: string) {
   // Income whose day has passed without being received is not counted on, but can still be marked.
   const missed: PlanEvent[] = expected.filter((e) => e.status !== "paid" && e.kind === "income" && e.dueOn < today)
     .map((e) => ({ key: e.key, name: e.name, date: e.dueOn, kind: e.kind, amountMinor: e.amountMinor, type: e.sourceKind, sourceId: e.sourceId, dueOn: e.dueOn }));
-  const base: Baseline = { today, byPayday, startMinor, cycles, events, everyday, held, items, cards: dated, missed, basis: fc.hasBudgets ? "budgets" : everyday.some((v) => v > 0) ? "recent" : "none" };
+  const base: Baseline = { today, byPayday, startMinor, cycles, events, everyday, held, items, cards: dated, missed };
   return { base, done };
 }

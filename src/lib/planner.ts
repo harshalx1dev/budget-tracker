@@ -29,29 +29,12 @@ export function projectForecast(startBalance: number, months: ForecastMonth[]): 
   });
 }
 
-/** Budgeted categories use what is left of the budget; others use their recent average (scaled for a part-month). */
-export function variableSpend(input: {
-  budgeted: { limitAvailable: number; committed: number; spentSoFar: number }[];
-  unbudgetedAvg: number;
-  fractionLeft: number; // 1 for a future month, days left / days in month for the current one
-}) {
-  const budgeted = input.budgeted.reduce((s, b) => s + Math.max(0, b.limitAvailable - b.committed - b.spentSoFar), 0);
-  return Math.round(budgeted + input.unbudgetedAvg * input.fractionLeft);
-}
-
 /**
- * What categories without a budget usually cost beyond their known bills. Past rent or EMIs that were never linked
- * to a bill sit in the average, so each category's usual monthly bill is taken out, or it would be counted twice.
+ * Day-to-day spending a plan may assume: only what you have said you will spend, which is what is left of each
+ * budget after its bills. Nothing is guessed from past spending.
  */
-export function beyondBills(average: Map<string | null, number>, billsByMonth: Map<string | null, number>[]) {
-  let total = 0;
-  for (const [category, avg] of average) {
-    const bills = billsByMonth.map((m) => m.get(category) ?? 0).sort((a, b) => a - b);
-    // The median month ignores a once-a-year bill and still sees a loan that ends partway through.
-    const usual = category === null || !bills.length ? 0 : bills[Math.floor(bills.length / 2)];
-    total += Math.max(0, avg - usual);
-  }
-  return Math.round(total);
+export function variableSpend(budgeted: { limitAvailable: number; committed: number; spentSoFar: number }[]) {
+  return budgeted.reduce((s, b) => s + Math.max(0, b.limitAvailable - b.committed - b.spentSoFar), 0);
 }
 
 /* ---- safe to spend ---- */

@@ -88,7 +88,7 @@ export function createBudgetServer(auth: McpAuth) {
     async () => (await budgetStatus(ws.id, thisMonth())).map((b) => ({ id: b.id, category: b.category, limit: toMajor(b.available, home), spent: toMajor(b.spent, home), left: toMajor(b.left, home), carriesOver: b.rollover })));
 
   tool(server, auth, { name: "get_forecast", title: "Balance forecast", scope: "read", input: { months: z.number().int().min(1).max(12).optional() },
-    description: "Projected month-end balances from planned income, bills, EMIs and everyday spending." },
+    description: "Projected month-end balances from planned income, bills, EMIs and budgeted spending. Nothing is assumed for spending without a budget." },
   async (a) => {
     const f = await forecast(ws.id, home, a.months ?? 6);
     return { incomePlanned: f.incomeKnown, months: f.rows.map((r) => ({ month: r.month, startBalance: toMajor(r.start, home), income: toMajor(r.income, home), billsAndEmis: toMajor(r.committed, home), everydaySpending: toMajor(r.variable, home), endBalance: toMajor(r.end, home) })) };

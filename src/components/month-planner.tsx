@@ -177,9 +177,9 @@ export function MonthPlanner({ base, done, wishes, home, storeKey }: Props) {
 
   const days = daysBetween(cycle.start, cycle.end) + 1;
   const estimate = base.everyday[at] ?? 0;
-  const everydayNote = String(at) in s.everyday ? `Your own figure. The app's estimate was ${money(estimate)}.`
-    : estimate === 0 ? "There is no estimate yet, so nothing is counted. Type what you expect to spend."
-    : `About ${money(estimate / days)} a day for ${days} ${days === 1 ? "day" : "days"}, estimated from ${base.basis === "budgets" ? "your budgets and your spending in recent months" : "your spending in recent months"}. Type your own figure to change it.`;
+  const everydayNote = String(at) in s.everyday ? `Your own figure.${estimate ? ` Your budgets come to ${money(estimate)}.` : ""}`
+    : estimate === 0 ? "Nothing is counted unless you say so: type what you expect to spend, or set budgets."
+    : `What is left of your budgets, about ${money(estimate / days)} a day for ${days} ${days === 1 ? "day" : "days"}. Type your own figure to change it.`;
   const without = <T,>(o: Record<string, T>, k: string) => Object.fromEntries(Object.entries(o).filter(([key]) => key !== k));
   const setAmount = (e: PlanEvent, v: number | null) => save({ ...s, amount: v === null || v === e.amountMinor ? without(s.amount, e.key) : { ...s.amount, [e.key]: v } });
 

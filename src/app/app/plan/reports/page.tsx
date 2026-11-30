@@ -58,7 +58,7 @@ async function ReportsLoader({ searchParams }: { searchParams: Promise<{ m?: str
               </tbody>
             </table>
           </div>
-          <p className="label">Money in includes salary and deposits that mature. Day-to-day spending uses your budgets, and your recent average elsewhere.</p>
+          <p className="label">Money in includes salary and deposits that mature. Day-to-day spending is only what your budgets allow; without budgets none is assumed.</p>
         </details>
       </section>
 
