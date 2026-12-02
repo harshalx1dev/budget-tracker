@@ -2,14 +2,15 @@
 
 import { useSyncExternalStore } from "react";
 
-const KEY = "budggyy-safe-view";
+// a new key, so a choice saved under the old default does not hide the new one
+const KEY = "budggyy-safe-view-2";
 const subscribe = (cb: () => void) => { window.addEventListener(KEY, cb); return () => window.removeEventListener(KEY, cb); };
-const read = () => { try { return localStorage.getItem(KEY) === "accounts" ? "accounts" : "month"; } catch { return "month"; } };
+const read = () => { try { return localStorage.getItem(KEY) === "month" ? "month" : "accounts"; } catch { return "accounts"; } };
 const choose = (v: string) => { try { localStorage.setItem(KEY, v); } catch { /* private window: the choice just isn't kept */ } window.dispatchEvent(new Event(KEY)); };
 
-/** Free to spend, seen two ways: this pay cycle's money (the default), or everything the accounts can spare. */
+/** Free to spend, seen two ways: everything the accounts can spare (the default), or this pay cycle's money. */
 export function SafeSwitch({ month, accounts, monthLabel }: { month: React.ReactNode; accounts: React.ReactNode; monthLabel: string }) {
-  const view = useSyncExternalStore(subscribe, read, () => "month");
+  const view = useSyncExternalStore(subscribe, read, () => "accounts");
   return (
     <>
       <div className="safe-switch" role="group" aria-label="Which money to count">
