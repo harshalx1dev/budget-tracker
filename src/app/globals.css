@@ -611,6 +611,16 @@ nav.seg .seg__opt { text-transform: none; }
 @media (max-width: 40rem) { .lines li:has(.lines__act) { flex-wrap: wrap; row-gap: var(--space-xs); } .lines__act { flex-basis: 100%; min-width: 0; } }
 .lines--buy li { align-items: center; }
 .lines--buy .pill { flex: none; }
+/* phone: the name gets the full width, then the month, price and button share the line below it */
+@media (max-width: 40rem) {
+  .lines--buy li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--space-md); row-gap: var(--space-xs); align-items: center; }
+  .lines--buy .lines__what { grid-column: 1 / -1; grid-row: 1; }
+  .lines--buy li > :not(.lines__what) { grid-row: 2; }
+  .lines--buy .lines__when { grid-column: 1; width: auto; }
+  .lines--buy .lines__sum { grid-column: 2; justify-self: start; }
+  .lines--buy li:not(:has(.lines__when)) .lines__sum { grid-column: 1 / 3; }
+  .lines--buy li > :last-child:not(.lines__what):not(.lines__sum) { grid-column: 3; justify-self: end; }
+}
 
 /* phone tab bar: five items with room between them; a label never spills into its neighbour */
 .tab { min-width: 0; }
